@@ -4,3 +4,6 @@ __pycache__/
 # Stephen Cranefield's EEC code: do not commit until he gives permission.
 norms/eec/vendor/*
 !norms/eec/vendor/.gitkeep
+
+# Working markdown documents, kept out of git
+docs/
