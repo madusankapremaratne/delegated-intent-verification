@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# Stephen Cranefield's EEC code: do not commit until he gives permission.
+norms/eec/vendor/*
+!norms/eec/vendor/.gitkeep
