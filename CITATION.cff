@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Delegated Intent Verification (DIV)"
+type: software
+authors:
+  - family-names: Premaratne
+    given-names: Madusanka
+    orcid: "https://orcid.org/0009-0009-0481-5462"
+repository-code: "https://github.com/madusankapremaratne/delegated-intent-verification"
+license: MIT
+abstract: "Proof of concept for norm-governed checks on whether a coding agent's acquisition of a lasting capability is justified by the developer's request. Research prototype, no evaluation results."
+date-released: "2026-12-18"
