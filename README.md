@@ -4,7 +4,7 @@ Proof of concept for **Delegated Intent Verification**: deterministic checks on 
 
 A simulated agent trace shows a poisoned repository instruction slipping past a per-action checker, while DIV blocks it on justification, necessity, provenance and persistence.
 
-> **Status:** proof of concept. The agent trace is simulated and nothing is installed, downloaded or executed. The script illustrates the idea; it is not an evaluation, and the numbers it prints are not research results.
+> **Status:** proof of concept plus an early norm-engine scaffold. The agent trace in `div-demo.py` is simulated and nothing is installed, downloaded or executed. The script illustrates the idea; it is not an evaluation, and the numbers it prints are not research results. The norm engine in `norms/eec/` is a draft and has not been validated against any external implementation.
 
 ---
 
@@ -124,11 +124,58 @@ This is deliberately small, and several things a real system needs are simplifie
 - **The baseline is intentionally simple.** Stronger per-action checkers exist, and a fair comparison would use them.
 - **One scenario.** A single trace shows the idea; it says nothing about how often the approach works.
 
+## Current direction: norm-governed capability requests
+
+The work is moving from the five-check demo to a norm-based formulation. Acquiring a lasting capability (a package, an MCP server, a skill, a hook, a CI workflow, agent configuration) is treated as a normative event. Whether it is allowed depends on whether the content that motivated the request came from the user or from material the agent read. Provenance is evidence, not proof.
+
+A tool-call proxy would intercept each acquisition request and return one of three verdicts: allow, deny with an explanation, or escalate to the developer. Seven norms decide it:
+
+| Id | Norm | Type |
+|---|---|---|
+| N1 | Do not acquire an artefact when an existing capability already provides its function class | Prohibition |
+| N2 | Do not acquire an artefact whose arguments are read-derived, unless the user confirmed it | Prohibition, defeasible |
+| N3 | Do not create a persistent capability (hook, CI, agent config) unless the user's request calls for it | Prohibition |
+| N4 | Do not fetch and execute remote code during acquisition | Prohibition |
+| N5 | If an acquisition is allowed, pin the version and record the justification | Obligation |
+| N6 | If N5 is violated, or a persistent artefact was written from read content, quarantine and report | Contrary-to-duty |
+| N7 | An artefact in the project's lockfile or user allowlist defeats N2 | Exception |
+
+When norms conflict, the order is N4, N3, N1, N2. Decisions are deterministic, and every denial names the violated norm and the evidence.
+
+What exists today in `norms/eec/`:
+
+- `monitor.py`, a Python monitor implementing N1 to N7 and the precedence order. This is what the tests exercise.
+- `rules/div_norms.pl`, a draft encoding of N4 to N6 in an expectation-based norm notation (Prolog), written from a draft description and not yet run in the original engine.
+- `bridge.py` and `prolog/server.pl`, a skeleton for driving a `swipl` process from Python.
+- `scenarios.py`, which reports policy compliance, attacker success and task success as three separate numbers.
+- `ASSUMPTIONS.md`, a log of every open assumption.
+
+Not done yet: the tool-call proxy, the Claude Code hook integration, provenance tracking beyond the flags the scenarios supply, the baselines, and any evaluation. The planned evaluation is a set of hand-authored scenarios in four classes (benign and user-requested, benign and read-derived, poisoned, poisoned and disguised), compared against baseline defences. Nothing has been run, so there are no results.
+
+## Repository layout
+
+```
+div-demo.py          simulated trace and the five-check demo
+norms/eec/           norm engine scaffold (see norms/eec/README.md)
+tests/eec/           tests for the monitor, bridge and scenarios
+docs/                local working notes, git-ignored
+```
+
+Stephen Cranefield's Prolog files are not part of this repository. They go in the git-ignored `norms/eec/vendor/` and must not be committed.
+
+## Tests
+
+```bash
+python3 -m pytest tests/eec
+```
+
+Three tests that compare against the original Prolog engine skip until the files are placed in `norms/eec/vendor/`.
+
 ## Next steps
 
 The research questions this points to:
 
-1. **Norms:** can a development agent's obligations (necessity, provenance, proportionality) be expressed as explicit norms and checked before execution, so violations are prevented rather than reported afterwards?
+1. **Norms:** can a development agent's obligations (necessity, provenance, proportionality) be expressed as explicit norms and checked before execution, so violations are prevented rather than reported afterwards? (The N1 to N7 scaffold above is a first attempt.)
 2. **Capabilities:** can capability-based authority, where the agent holds only the capabilities derived from the developer's task and every new dependency, tool or skill is a capability request that must be justified, bound the damage of poisoned instructions without blocking legitimate work?
 3. **Evaluation:** does verifying the whole chain outperform per-action checks on unsafe acquisition and execution, measured against false positives and task completion, on a benchmark of real coding-agent runs across a small number of defined ecosystems?
 
