@@ -183,6 +183,10 @@ The research questions this points to:
 
 DIV builds on, and aims to complement, work on prompt-injection benchmarks for tool-using agents (AgentDojo), checking whether individual tool calls serve the user's goal (Task Shield), constraining capability and information flow in agents (CaMeL), and verifying shell commands before execution (CARE). Those approaches mainly evaluate what an agent is about to do; DIV focuses on whether the agent was justified in deriving that action from the user's request in the first place.
 
+## Licence and citation
+
+Released under the [MIT licence](LICENSE). Citation details are in [CITATION.cff](CITATION.cff). The MIT licence covers only the files in this repository; third-party code placed in `norms/eec/vendor/` is not part of it.
+
 ## Author
 
 Madusanka Premaratne, Knivok Private Limited, Sri Lanka
