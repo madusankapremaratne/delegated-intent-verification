@@ -5,17 +5,17 @@
 % Only the first solution is taken. Term variables are not returned; use
 % printing in the goal (e.g. forall/format) to return data.
 
-serve :-
+div_srv_serve :-
     read_term(user_input, G, []),
     (   G == end_of_file
     ->  true
-    ;   run(G),
-        serve
+    ;   div_srv_run(G),
+        div_srv_serve
     ).
 
-run(G) :-
+div_srv_run(G) :-
     catch(( call(G) -> S = 'OK' ; S = 'FAIL' ), E,
-          ( message_to_codes_(E, M), S = err(M) )),
+          ( div_srv_codes(E, M), S = err(M) )),
     (   S = err(M2)
     ->  format("ERR ~s~n", [M2])
     ;   format("~w~n", [S])
@@ -23,5 +23,5 @@ run(G) :-
     format("<<DONE>>~n"),
     flush_output.
 
-message_to_codes_(E, Codes) :-
+div_srv_codes(E, Codes) :-
     format(codes(Codes), "~q", [E]).

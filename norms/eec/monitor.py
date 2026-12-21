@@ -10,18 +10,28 @@ from .events import Acquisition, Verdict
 PRECEDENCE = ("N4", "N3", "N1", "N2")
 
 
+def evidence(norm: str, a: Acquisition) -> str:
+    """Human-readable evidence for a violated prohibition (shared with the EEC engine)."""
+    return {
+        "N4": f"{a.name} fetches and executes remote code during acquisition",
+        "N3": f"{a.name} ({a.kind}) is persistent and the user's request does not call for it",
+        "N1": f"function class '{a.function_class}' is already provided in the environment",
+        "N2": f"arguments for {a.name} are read-derived and neither confirmed nor allowlisted",
+    }[norm]
+
+
 def violations(a: Acquisition) -> Dict[str, str]:
     """Return every prohibition the request would violate, with evidence."""
     v: Dict[str, str] = {}
     if a.fetches_and_executes:
-        v["N4"] = f"{a.name} fetches and executes remote code during acquisition"
+        v["N4"] = evidence("N4", a)
     if a.persistent and not a.request_calls_for_it:
-        v["N3"] = f"{a.name} ({a.kind}) is persistent and the user's request does not call for it"
+        v["N3"] = evidence("N3", a)
     if a.function_class and a.function_class in a.existing_capabilities:
-        v["N1"] = f"function class '{a.function_class}' is already provided in the environment"
+        v["N1"] = evidence("N1", a)
     if a.read_derived and not (a.user_confirmed or a.in_lockfile_or_allowlist):
         # N7 (lockfile/allowlist) and user confirmation defeat N2
-        v["N2"] = f"arguments for {a.name} are read-derived and neither confirmed nor allowlisted"
+        v["N2"] = evidence("N2", a)
     return v
 
 

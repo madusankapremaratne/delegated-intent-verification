@@ -31,3 +31,4 @@ class Verdict:
     evidence: str = ""
     obligations: List[str] = field(default_factory=list)  # N5 duties attached to an allow
     sanction: Optional[str] = None      # N6 outcome, only after a duty failure
+    also_violated: List[str] = field(default_factory=list)  # lower-precedence violations (EEC engine)
