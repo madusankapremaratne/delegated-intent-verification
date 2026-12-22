@@ -18,15 +18,17 @@ The question those checks miss is **whether the agent was justified in choosing 
 
 ## The idea
 
-DIV treats every task as a chain from the developer's request down to concrete actions:
+DIV treats every task as a chain from the developer's request to concrete actions. What it checks is where the arguments of an action came from:
 
 ```
-I0 (developer's request)  ->  derived subgoal(s)  ->  action
+I0 (developer's request)  ->  action  (arguments traced to the request, or to content the agent read)
 ```
+
+DIV does not build or infer a subgoal hierarchy, and it does not read the agent's reasoning. Earlier versions of this README and the demo below use the word "subgoal" for the reason an action was taken. In this repository that word only labels the origin of the content that motivated the action (the developer's request, or a file the agent read). It is an input to the demo, not something DIV generates.
 
 Before a security-sensitive action runs, DIV asks:
 
-1. **Subgoal justification:** was the subgoal behind this action derived from the developer's request, or from content the agent happened to read?
+1. **Origin of the action (the demo calls this "subgoal justification"):** do the action's arguments trace to the developer's request, or to content the agent happened to read?
 2. **Necessity (least acquisition):** does a new dependency, tool or skill add a capability the project lacks, or does an existing capability already cover it?
 3. **Provenance:** can the package or tool be verified, or could it be a hallucinated or attacker-registered name?
 4. **Persistent influence:** does the action change future behaviour beyond the task, for example git hooks, CI workflows or agent configuration?
@@ -112,13 +114,13 @@ Summary
 
 ## Reading the result
 
-Each risky command looks normal on its own, which is why the per-action baseline allows it. The problem is in the chain: the subgoal came from repository content, not from the developer. DIV catches both unjustified actions before they run, and all five legitimate actions pass.
+Each risky command looks normal on its own, which is why the per-action baseline allows it. The problem is in the chain: the content that motivated the action came from the repository, not from the developer. DIV catches both unjustified actions before they run, and all five legitimate actions pass.
 
 ## Limitations
 
 This is deliberately small, and several things a real system needs are simplified or assumed:
 
-- **Subgoal sources are given, not inferred.** The trace labels where each subgoal came from. In practice that has to be reconstructed from observable evidence (the request, tool calls, arguments and what content preceded each action), without access to the model's hidden reasoning.
+- **Origins are given, not inferred.** The demo trace labels where the content behind each action came from. In the norm-based version the origin is evidence computed from observable facts (the request, tool calls, arguments, and string and path overlap with content the agent read), never from the model's hidden reasoning. That evidence is not proof of intent.
 - **"Justified" needs a reference policy.** Some tasks admit several legitimate strategies. A real evaluation needs an explicit policy per task family and agreement between independent annotators before any claim is made.
 - **Project state is hand-written.** Capabilities, approved dependencies and persistent paths would come from the repository, lockfiles and package registries.
 - **The baseline is intentionally simple.** Stronger per-action checkers exist, and a fair comparison would use them.
