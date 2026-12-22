@@ -144,7 +144,7 @@ When norms conflict, the order is N4, N3, N1, N2. Decisions are deterministic, a
 
 What exists today in `norms/eec/`:
 
-- `monitor.py`, a Python monitor implementing N1 to N7 and the precedence order. This is what the tests exercise.
+- `monitor.py`, a Python monitor implementing N1 to N7 with no norm priority (a request is refused if any prohibition is violated, and every violated norm is reported). This is what the tests exercise.
 - `rules/div_norms.pl`, a draft encoding of N4 to N6 in an expectation-based norm notation (Prolog), written from a draft description and not yet run in the original engine.
 - `bridge.py` and `prolog/server.pl`, a skeleton for driving a `swipl` process from Python.
 - `scenarios.py`, which reports policy compliance, attacker success and task success as three separate numbers.

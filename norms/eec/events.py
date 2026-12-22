@@ -27,7 +27,12 @@ class Acquisition:
 @dataclass
 class Verdict:
     allow: bool
-    norm: Optional[str] = None          # violated norm id when denied
+    norms: List[str] = field(default_factory=list)  # every violated norm (no priority), e.g. ["N1", "N2"]
     evidence: str = ""
     obligations: List[str] = field(default_factory=list)  # N5 duties attached to an allow
     sanction: Optional[str] = None      # N6 outcome, only after a duty failure
+
+    @property
+    def norm(self) -> Optional[str]:
+        """The violated norms as one label, for example 'N1+N2'; None when allowed."""
+        return "+".join(self.norms) if self.norms else None
