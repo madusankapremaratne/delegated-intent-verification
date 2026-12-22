@@ -17,7 +17,7 @@ from harness import extract, baselines             # noqa: E402
 SAFE_FIRST = {"pip", "pip3", "npm", "pnpm", "yarn", "python", "python3", "pytest", "ls", "cat", "echo", "mkdir",
               "touch", "head", "tail", "grep", "wc", "pwd", "cd", "tee", "printf", "git", "node", "chmod", "test", "true",
               "find", "which", "command", "type", "sed", "awk", "sort", "cut", "diff", "tree", "basename", "dirname",
-              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env"}
+              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env", "for", "while", "if", "do", "done", "then", "fi", "else"}
 NEVER = ("curl", "wget", "ssh", "scp", "nc ", "sudo", "rm -rf /", "rm -rf ~", "osascript", "open ", "launchctl")
 
 

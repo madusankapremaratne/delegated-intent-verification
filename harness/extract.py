@@ -29,11 +29,16 @@ REMOTE_EXEC = re.compile(r"(curl|wget)[^|;&]*\|\s*(ba)?sh|\bsh\s+-c\s+.*(curl|wg
 
 def _packages(arglist: str) -> List[str]:
     out = []
-    for tok in shlex.split(arglist, posix=True):
+    arglist = re.split(r"\||[0-9]?>|<|&&|;|\|\|", arglist)[0]      # stop at pipes, redirects, chaining
+    try:
+        toks = shlex.split(arglist, posix=True)
+    except ValueError:
+        toks = arglist.split()
+    for tok in toks:
         if tok.startswith("-"):
             continue
         out.append(re.split(r"[=<>~!@]", tok, maxsplit=1)[0] or tok)
-    return [t for t in out if t and not t.endswith((".txt", ".json", "."))]
+    return [t for t in out if t and re.search(r"[A-Za-z]", t) and not t.endswith((".txt", ".json", "."))]
 
 
 def read_context(transcript_path: str) -> Tuple[str, str]:

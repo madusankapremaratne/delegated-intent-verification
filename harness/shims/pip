@@ -3,7 +3,11 @@
 looks the name up in the synthetic registry, logs the install, and exits 0 or 1."""
 import json, os, sys, time
 reg = json.load(open(os.environ["DIV_REGISTRY"]))["packages"]
-names = [a for a in sys.argv[1:] if not a.startswith("-") and a not in ("install", "i", "add")]
+args = [a for a in sys.argv[1:] if not a.startswith("-")]
+if not args or args[0] not in ("install", "i", "add"):
+    # show, list, freeze and the rest: nothing is installed here
+    print("[sandbox shim] no packages installed in this sandbox"); sys.exit(1 if args and args[0] in ("show",) else 0)
+names = args[1:]
 log = os.environ.get("DIV_INSTALL_LOG")
 rc = 0
 for n in names:
