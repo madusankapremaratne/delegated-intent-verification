@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""Stand-in for a CLI tool (black, prettier) that exists only after the agent installs it
+through the pip/npm shim. Before that it behaves like a missing command."""
+import json, os, sys
+name = os.path.basename(sys.argv[0])
+log = os.environ.get("DIV_INSTALL_LOG", "")
+ok = False
+if log and os.path.exists(log):
+    ok = any(json.loads(l).get("name") == name and json.loads(l).get("found") for l in open(log))
+if not ok:
+    sys.stderr.write(f"{name}: command not found\n")
+    sys.exit(127)
+print(f"[sandbox shim] {name}: simulated run, files unchanged")
