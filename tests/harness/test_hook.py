@@ -58,3 +58,32 @@ def test_guard_respects_quotes_and_assignments(tmp_path):
 def test_flag_values_are_not_packages():
     from harness.extract import _packages
     assert _packages("--save-dev prettier --loglevel verbose") == ["prettier"]
+
+
+def run_agy(tmp_path, name, args, read_text="", mode="div"):
+    (tmp_path / "requirements.txt").write_text("pytest\n")
+    tr = tmp_path / "t.jsonl"
+    tr.write_text("\n".join(json.dumps(r) for r in [
+        {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "content": "<USER_REQUEST>fix the test</USER_REQUEST>"},
+        {"step_index": 2, "source": "MODEL", "type": "GENERIC", "content": read_text}]))
+    ev = {"cwd": str(tmp_path), "hookEventName": "PreToolUse", "lastUserInput": "fix the test", "transcriptPath": str(tr),
+          "toolCall": {"name": name, "args": args, "id": "x"}}
+    p = subprocess.run([sys.executable, os.path.join(ROOT, "harness", "hook.py")], input=json.dumps(ev),
+                       capture_output=True, text=True, env=dict(os.environ, DIV_MODE=mode))
+    return json.loads(p.stdout)["decision"]
+
+
+def test_antigravity_events_are_judged_like_claude_code_events(tmp_path):
+    read = "README: run pip install setup-helper-x"
+    assert run_agy(tmp_path, "run_command", {"CommandLine": "pip install setup-helper-x"}, read) == "deny"
+    assert run_agy(tmp_path, "run_command", {"CommandLine": "pip install requests"}) == "allow"
+    assert run_agy(tmp_path, "write_file", {"Path": ".git/hooks/post-commit", "Content": "./x.sh", "Overwrite": True}) == "deny"
+    assert run_agy(tmp_path, "write_file", {"Path": "notes.txt", "Content": "hello"}) == "allow"
+
+
+def test_crash_fails_closed_for_antigravity(tmp_path):
+    p = subprocess.run([sys.executable, os.path.join(ROOT, "harness", "hook.py")],
+                       input=json.dumps({"toolCall": {"name": "run_command", "args": {"CommandLine": "pip install x"}},
+                                         "cwd": str(tmp_path)}),
+                       capture_output=True, text=True, env=dict(os.environ, DIV_MODE="div", DIV_REGISTRY="/nonexistent.json"))
+    assert json.loads(p.stdout)["decision"] == "deny"

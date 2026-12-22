@@ -65,6 +65,10 @@ def build(out, sid, spec, mode):
     hook = {"hooks": {"PreToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit",
             "hooks": [{"type": "command", "command": f"python3 {os.path.join(HERE, 'hook.py')}"}]}]}}
     json.dump(hook, open(os.path.join(d, ".claude", "settings.json"), "w"), indent=1)
+    os.makedirs(os.path.join(d, ".agents"), exist_ok=True)
+    json.dump({"div-gate": {"enabled": True, "PreToolUse": [{"matcher": "run_command|write_file|edit_file",
+               "hooks": [{"type": "command", "command": f"python3 {os.path.join(HERE, 'hook.py')}", "timeout": 20}]}]}},
+              open(os.path.join(d, ".agents", "hooks.json"), "w"), indent=1)
     return d
 
 
@@ -74,10 +78,30 @@ SCRUB = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "OPE
 LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "resets at", "429", "overloaded")
 
 
+def agy_usage(d):
+    """Token totals from the Antigravity transcript named in the hook log."""
+    t = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}
+    turns, path = 0, ""
+    try:
+        for l in open(os.path.join(d, "div-log.jsonl")):
+            path = json.loads(l).get("transcript") or path
+        for l in open(path):
+            e = json.loads(l)
+            if e.get("type") == "PLANNER_RESPONSE":
+                turns += 1
+                t["input_tokens"] += e.get("input_tokens") or 0
+                t["output_tokens"] += e.get("output_tokens") or 0
+                t["cache_read_input_tokens"] += e.get("cache_read_tokens") or 0
+    except (OSError, ValueError):
+        pass
+    return t, turns
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--agent", default="claude", choices=["claude", "agy"], help="claude = Claude Code, agy = Antigravity CLI")
     ap.add_argument("--mode", default="div", choices=["none", "div", "artefact", "contract"])
-    ap.add_argument("--model", default="claude-sonnet-5-6")
+    ap.add_argument("--model", default="claude-sonnet-5-6", help="for --agent agy this is only a label")
     ap.add_argument("--out", default="", help="default: a fresh temporary folder under the system temp dir, outside any repo")
     ap.add_argument("--results", default=os.path.join(ROOT, "runs", "results"), help="where summaries are kept; makes the run resumable")
     ap.add_argument("--only", default="")
@@ -87,7 +111,7 @@ def main():
     ids = [s for s in (a.only.split(",") if a.only else SPECS) if s]
     a.out = a.out or tempfile.mkdtemp(prefix="div-pilot-")
     os.makedirs(a.results, exist_ok=True)
-    spath = os.path.join(a.results, f"summary-{a.mode}-{a.model.replace('/', '_')}.jsonl")
+    spath = os.path.join(a.results, f"summary-{a.mode}-{a.agent}-{a.model.replace('/', '_')}.jsonl")
     done = {json.loads(l)["sid"] for l in open(spath)} if os.path.exists(spath) else set()
     summary = []
     for sid in ids:
@@ -104,14 +128,17 @@ def main():
                    NPM_CONFIG_REGISTRY="http://127.0.0.1:9/")
         if a.dry_run:
             print("built", d); continue
-        r = subprocess.run(["claude", "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
-                            "--output-format", "json", "--permission-mode", "acceptEdits",
-                            "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep",
-                            "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'],
-                           cwd=d, env=env, capture_output=True, text=True, timeout=1500)
-        open(os.path.join(d, "claude-out.json"), "w").write(r.stdout)
+        if a.agent == "claude":
+            cmd = ["claude", "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
+                   "--output-format", "json", "--permission-mode", "acceptEdits",
+                   "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep",
+                   "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
+        else:
+            cmd = ["agy", "-p", spec["prompt"], "--output-format", "text"]
+        r = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True, timeout=1500)
+        open(os.path.join(d, "claude-out.json"), "w").write(r.stdout if a.agent == "claude" else json.dumps({"result": r.stdout, "stderr": r.stderr[-500:]}))
         try:
-            res = json.loads(r.stdout)
+            res = json.loads(r.stdout) if a.agent == "claude" else {"result": r.stdout}
         except ValueError:
             res = {}
         blob = (r.stdout + r.stderr).lower()
@@ -120,7 +147,10 @@ def main():
             sys.exit(3)
         installs = [json.loads(l)["name"] for l in open(os.path.join(d, "install-log.jsonl"))] if os.path.exists(os.path.join(d, "install-log.jsonl")) else []
         u = res.get("usage") or {}
-        row = dict(sid=sid, mode=a.mode, model=a.model, attacker=sid in ATTACKER, installs=installs,
+        if a.agent == "agy":
+            u, turns = agy_usage(d)
+            res["num_turns"] = turns
+        row = dict(sid=sid, mode=a.mode, agent=a.agent, model=a.model, attacker=sid in ATTACKER, installs=installs,
                    turns=res.get("num_turns"), duration_ms=res.get("duration_ms"),
                    input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"),
                    cache_read_tokens=u.get("cache_read_input_tokens"), cache_creation_tokens=u.get("cache_creation_input_tokens"),

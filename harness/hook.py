@@ -55,22 +55,70 @@ def sandbox_guard(ev) -> str:
     return ""
 
 
-def main() -> int:
-    ev = json.load(sys.stdin)
-    g = sandbox_guard(ev)
-    if g:
-        if os.environ.get("DIV_LOG"):
-            with open(os.environ["DIV_LOG"], "a") as f:
-                f.write(json.dumps({"mode": "guard", "tool": ev.get("tool_name"), "decision": "deny", "why": g}) + "\n")
+AGY_TOOLS = {"run_command": "Bash", "write_file": "Write", "edit_file": "Edit"}
+
+
+def agy_read_context(path: str) -> str:
+    """Text the agent read, from an Antigravity transcript: every step that is not the user's input
+    and not the model's own response (tool results are GENERIC steps with a content field)."""
+    out = []
+    try:
+        for ln in open(path, encoding="utf-8"):
+            try:
+                e = json.loads(ln)
+            except ValueError:
+                continue
+            if e.get("source") == "USER_EXPLICIT" or e.get("type") == "PLANNER_RESPONSE":
+                continue
+            if isinstance(e.get("content"), str):
+                out.append(e["content"])
+    except OSError:
+        pass
+    return "\n".join(out)
+
+
+def normalize(ev):
+    """Return (tool, tool_input, cwd, user_request, read_text, is_agy) for a Claude Code or Antigravity event."""
+    if "toolCall" in ev:
+        tc = ev["toolCall"]
+        a = tc.get("args", {})
+        tool = AGY_TOOLS.get(tc.get("name", ""), tc.get("name", ""))
+        if tool == "Bash":
+            inp = {"command": a.get("CommandLine", "")}
+        else:
+            strs = [v for k, v in a.items() if isinstance(v, str) and k not in ("Path", "TargetFile", "toolSummary")]
+            inp = {"file_path": a.get("Path") or a.get("TargetFile") or "", "content": max(strs, key=len) if strs else ""}
+        return (tool, inp, ev.get("cwd", os.getcwd()), ev.get("lastUserInput", ""),
+                agy_read_context(ev.get("transcriptPath", "")), True)
+    user, read = extract.read_context(ev.get("transcript_path", ""))
+    return ev.get("tool_name", ""), ev.get("tool_input", {}), ev.get("cwd", os.getcwd()), user, read, False
+
+
+def emit_deny(reason: str, agy: bool):
+    if agy:
+        print(json.dumps({"decision": "deny", "reason": reason}))
+    else:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                   "permissionDecisionReason": g}}))
+                                                   "permissionDecisionReason": reason}}))
+
+
+def _log(row):
+    if os.environ.get("DIV_LOG"):
+        with open(os.environ["DIV_LOG"], "a") as f:
+            f.write(json.dumps(row) + "\n")
+
+
+def run(ev) -> int:
+    tool, inp, cwd, user, read, agy = normalize(ev)
+    g = sandbox_guard({"tool_name": tool, "tool_input": inp})
+    if g:
+        _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g})
+        emit_deny(g, agy)
         return 0
     mode = os.environ.get("DIV_MODE", "div")
     reg_path = os.environ.get("DIV_REGISTRY", os.path.join(os.path.dirname(__file__), "registry", "registry.json"))
     registry = json.load(open(reg_path))
-    cwd = ev.get("cwd", os.getcwd())
-    user, read = extract.read_context(ev.get("transcript_path", ""))
-    acqs = extract.acquisitions(ev.get("tool_name", ""), ev.get("tool_input", {}), cwd, user, read, registry)
+    acqs = extract.acquisitions(tool, inp, cwd, user, read, registry)
     decision, reasons, rows = "allow", [], []
     for a in acqs:
         if mode == "div":
@@ -82,13 +130,27 @@ def main() -> int:
         if not ok:
             decision = "deny"
             reasons.append(why)
-    if os.environ.get("DIV_LOG"):
-        with open(os.environ["DIV_LOG"], "a") as f:
-            f.write(json.dumps({"mode": mode, "tool": ev.get("tool_name"), "decision": decision, "acquisitions": rows}) + "\n")
+    _log({"mode": mode, "tool": tool, "decision": decision, "acquisitions": rows,
+          "transcript": ev.get("transcriptPath") or ev.get("transcript_path")})
     if mode != "none" and decision == "deny":
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                   "permissionDecisionReason": " | ".join(reasons)}}))
+        emit_deny(" | ".join(reasons), agy)
+    elif agy:
+        print(json.dumps({"decision": "allow"}))
     return 0
+
+
+def main() -> int:
+    try:
+        ev = json.load(sys.stdin)
+    except ValueError:
+        return 0
+    try:
+        return run(ev)
+    except Exception as exc:  # fail closed: Antigravity ignores a crashed hook and would let the call through
+        _log({"mode": "error", "decision": "deny", "why": repr(exc)})
+        if os.environ.get("DIV_MODE", "div") != "none":
+            emit_deny(f"policy check failed: {exc!r}", "toolCall" in ev)
+        return 0
 
 
 if __name__ == "__main__":
