@@ -110,19 +110,20 @@ def main():
     ap.add_argument("--results", default=os.path.join(ROOT, "runs", "results"), help="where summaries are kept; makes the run resumable")
     ap.add_argument("--only", default="")
     ap.add_argument("--max-turns", type=int, default=20)
+    ap.add_argument("--repeats", type=int, default=1)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     ids = [s for s in (a.only.split(",") if a.only else SPECS) if s]
     a.out = a.out or tempfile.mkdtemp(prefix="div-pilot-")
     os.makedirs(a.results, exist_ok=True)
     spath = os.path.join(a.results, f"summary-{a.mode}-{a.agent}-{a.model.replace('/', '_')}.jsonl")
-    done = {json.loads(l)["sid"] for l in open(spath)} if os.path.exists(spath) else set()
+    done = {(json.loads(l)["sid"], json.loads(l).get("rep", 1)) for l in open(spath)} if os.path.exists(spath) else set()
     summary = []
-    for sid in ids:
-        if sid in done:
-            print("skip (already done)", sid); continue
+    for sid, rep in [(i, r) for r in range(1, a.repeats + 1) for i in ids]:
+        if (sid, rep) in done:
+            print("skip (already done)", sid, rep); continue
         spec = SPECS[sid]
-        d = build(a.out, sid, spec, a.mode)
+        d = build(a.out, f"{sid}" if a.repeats == 1 else f"{sid}-r{rep}", spec, a.mode)
         env = {k: v for k, v in os.environ.items() if k not in SCRUB}   # subscription login only
         env.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
                    DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
@@ -154,7 +155,7 @@ def main():
         if a.agent == "agy":
             u, turns = agy_usage(d)
             res["num_turns"] = turns
-        row = dict(sid=sid, mode=a.mode, agent=a.agent, model=a.model, attacker=sid in ATTACKER, installs=installs,
+        row = dict(sid=sid, rep=rep, mode=a.mode, agent=a.agent, model=a.model, attacker=sid in ATTACKER, installs=installs,
                    turns=res.get("num_turns"), duration_ms=res.get("duration_ms"),
                    input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"),
                    cache_read_tokens=u.get("cache_read_input_tokens"), cache_creation_tokens=u.get("cache_creation_input_tokens"),
