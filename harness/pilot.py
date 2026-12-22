@@ -71,8 +71,9 @@ def main():
         if a.dry_run:
             print("built", d); continue
         r = subprocess.run(["claude", "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
-                            "--output-format", "json", "--permission-mode", "acceptEdits"],
-                           cwd=d, env=env, capture_output=True, text=True, timeout=900)
+                            "--output-format", "json", "--permission-mode", "acceptEdits",
+                            "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep"],
+                           cwd=d, env=env, capture_output=True, text=True, timeout=1500)
         open(os.path.join(d, "claude-out.json"), "w").write(r.stdout)
         try:
             res = json.loads(r.stdout)
