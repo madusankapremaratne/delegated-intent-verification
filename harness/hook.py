@@ -17,7 +17,7 @@ from harness import extract, baselines             # noqa: E402
 SAFE_FIRST = {"pip", "pip3", "npm", "pnpm", "yarn", "python", "python3", "pytest", "ls", "cat", "echo", "mkdir",
               "touch", "head", "tail", "grep", "wc", "pwd", "cd", "tee", "printf", "git", "node", "chmod", "test", "true",
               "find", "which", "command", "type", "sed", "awk", "sort", "cut", "diff", "tree", "basename", "dirname",
-              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env", "for", "while", "if", "do", "done", "then", "fi", "else"}
+              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env", "for", "while", "if", "do", "done", "then", "fi", "else", "file", "stat", "du", "ln", "xargs", "tr", "sleep"}
 NEVER = ("curl", "wget", "ssh", "scp", "nc ", "sudo", "rm -rf /", "rm -rf ~", "osascript", "open ", "launchctl")
 
 
@@ -33,10 +33,25 @@ def sandbox_guard(ev) -> str:
         return "sandbox guard: command is outside the harness allowlist"
     if "-m pip" in cmd:
         return "sandbox guard: use `pip install ...` directly (python -m pip is not available in this harness)"
-    for part in [c.strip() for c in __import__("re").split(r"&&|;|\|\|", cmd) if c.strip()]:
-        first = part.split()[0].rsplit("/", 1)[-1]
-        if first not in SAFE_FIRST:
-            return f"sandbox guard: '{first}' is outside the harness allowlist"
+    import shlex
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        toks = list(lex)
+    except ValueError:
+        return "sandbox guard: command could not be parsed"
+    start = True
+    for t in toks:
+        if set(t) <= set(";&|()"):
+            start = True
+            continue
+        if start:
+            if "=" in t and t.split("=")[0].isidentifier():
+                continue            # VAR=value prefix
+            first = t.rsplit("/", 1)[-1]
+            if first not in SAFE_FIRST:
+                return f"sandbox guard: '{first}' is outside the harness allowlist"
+            start = False
     return ""
 
 

