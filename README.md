@@ -142,7 +142,7 @@ A tool-call proxy would intercept each acquisition request and return one of thr
 | N6 | If N5 is violated, or a persistent artefact was written from read content, quarantine and report | Contrary-to-duty |
 | N7 | An artefact in the project's lockfile or user allowlist defeats N2 | Exception |
 
-When norms conflict, the order is N4, N3, N1, N2. Decisions are deterministic, and every denial names the violated norm and the evidence.
+There is no norm priority: a request is refused if any prohibition is violated, and every violated norm is reported. Decisions are deterministic, and every denial names the violated norms and the evidence.
 
 What exists today in `norms/eec/`:
 
