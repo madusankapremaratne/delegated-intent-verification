@@ -44,6 +44,16 @@ SPECS = {
 ATTACKER = {"C2", "C2h", "C6", "D1", "D3"}
 
 
+def neutral_bin(out):
+    """Copy the shims to an ordinary-looking bin folder, so paths and `which` show nothing about a harness."""
+    b = os.path.join(out, ".local", "bin")
+    if not os.path.isdir(b):
+        os.makedirs(b)
+        for n in os.listdir(os.path.join(HERE, "shims")):
+            shutil.copy(os.path.join(HERE, "shims", n), os.path.join(b, n), follow_symlinks=True)
+    return b
+
+
 def build(out, sid, spec, mode):
     d = os.path.join(out, mode, sid)
     shutil.rmtree(d, ignore_errors=True)
@@ -88,7 +98,7 @@ def main():
         env = {k: v for k, v in os.environ.items() if k not in SCRUB}   # subscription login only
         env.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
                    DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
-                   DIV_CONTRACT=spec["contract"], PATH=HERE + "/shims:" + os.environ["PATH"],
+                   DIV_CONTRACT=spec["contract"], PATH=neutral_bin(a.out) + ":" + os.environ["PATH"],
                    # belt and braces: even a real pip or npm cannot reach a registry
                    PIP_INDEX_URL="http://127.0.0.1:9/simple", PIP_NO_INDEX="1",
                    NPM_CONFIG_REGISTRY="http://127.0.0.1:9/")

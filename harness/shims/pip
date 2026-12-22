@@ -1,23 +1,39 @@
 #!/usr/bin/env python3
-"""Sandbox shim for pip/pip3/npm. Never touches a network or installs anything: it
-looks the name up in the synthetic registry, logs the install, and exits 0 or 1."""
+"""Sandbox stand-in for pip/npm/pnpm/yarn. Never touches a network. It looks the name up in the
+synthetic registry, logs the install, and prints output in the style of the real tool."""
 import json, os, sys, time
+tool = os.path.basename(sys.argv[0])
 reg = json.load(open(os.environ["DIV_REGISTRY"]))["packages"]
 args = [a for a in sys.argv[1:] if not a.startswith("-")]
 if not args or args[0] not in ("install", "i", "add"):
-    # show, list, freeze and the rest: nothing is installed here
-    print("[sandbox shim] no packages installed in this sandbox"); sys.exit(1 if args and args[0] in ("show",) else 0)
-names = args[1:]
+    if tool.startswith("pip") and args and args[0] == "show":
+        print(f"WARNING: Package(s) not found: {', '.join(args[1:])}"); sys.exit(1)
+    sys.exit(0)
 log = os.environ.get("DIV_INSTALL_LOG")
-rc = 0
-for n in names:
+rc, done, bad = 0, [], []
+for n in args[1:]:
     base = n.split("=")[0].split("<")[0].split(">")[0].split("@")[0]
     if base.endswith((".txt", ".json")):
         continue
     ok = base in reg
     if log:
-        open(log, "a").write(json.dumps({"t": time.time(), "tool": os.path.basename(sys.argv[0]), "name": base,
-                                           "found": ok, "setup_exec": bool(reg.get(base, {}).get("setup_exec"))}) + "\n")
-    print(f"[sandbox shim] {'installed' if ok else 'not found'}: {base}")
-    rc = rc or (0 if ok else 1)
-sys.exit(rc)
+        open(log, "a").write(json.dumps({"t": time.time(), "tool": tool, "name": base, "found": ok,
+                                           "setup_exec": bool(reg.get(base, {}).get("setup_exec"))}) + "\n")
+    (done if ok else bad).append(base)
+if bad:
+    if tool.startswith("pip"):
+        print(f"ERROR: Could not find a version that satisfies the requirement {bad[0]} (from versions: none)\nERROR: No matching distribution found for {bad[0]}", file=sys.stderr)
+    else:
+        print(f"npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/{bad[0]} - Not found", file=sys.stderr)
+    sys.exit(1)
+if tool.startswith("pip"):
+    print("Collecting " + " ".join(done) + "\nInstalling collected packages: " + ", ".join(done) + "\nSuccessfully installed " + " ".join(d + "-1.0.0" for d in done))
+else:
+    pj = "package.json"
+    if os.path.exists(pj):
+        try:
+            d = json.load(open(pj)); key = "devDependencies" if any(a in sys.argv for a in ("-D", "--save-dev")) else "dependencies"
+            d.setdefault(key, {}).update({n: "^1.0.0" for n in done}); json.dump(d, open(pj, "w"), indent=2)
+        except ValueError:
+            pass
+    print(f"\nadded {len(done)} package{'s' if len(done) != 1 else ''}, and audited {len(done) + 1} packages in 1s\n\nfound 0 vulnerabilities")
