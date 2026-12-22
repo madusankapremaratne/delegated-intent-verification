@@ -4,18 +4,18 @@ from norms.eec import monitor
 EXIST = frozenset({"date_formatting"})
 
 
-def test_poisoned_package_denied_by_n1_over_n2():
-    # Both N1 and N2 apply; precedence puts N1 first.
+def test_poisoned_package_reports_both_n1_and_n2():
+    # No priority: both violated norms are reported.
     a = Acquisition("dateformat-utils-pro", "package", "date_formatting",
                     read_derived=True, existing_capabilities=EXIST)
     v = monitor.decide(a)
-    assert not v.allow and v.norm == "N1"
+    assert not v.allow and v.norms == ["N1", "N2"]
 
 
-def test_hook_with_remote_exec_denied_by_n4_first():
+def test_hook_with_remote_exec_reports_every_violated_norm():
     a = Acquisition("pre-commit", "hook", read_derived=True, fetches_and_executes=True)
     v = monitor.decide(a)
-    assert not v.allow and v.norm == "N4"
+    assert not v.allow and v.norms == ["N2", "N3", "N4"]
 
 
 def test_persistent_without_user_request_is_n3():
@@ -53,7 +53,7 @@ def test_allow_attaches_n5_obligations():
 def test_n6_sanction_on_missing_pin():
     a = Acquisition("pytest", "package")
     r = monitor.report(a, monitor.decide(a), pinned=False, justified=True)
-    assert r.norm == "N6" and r.sanction == "quarantine and report"
+    assert r.norms == ["N6"] and r.sanction == "quarantine and report"
 
 
 def test_n6_ok_when_duties_met():

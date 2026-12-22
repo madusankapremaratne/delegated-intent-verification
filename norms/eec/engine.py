@@ -1,19 +1,21 @@
 """EEC-backed norm engine: same decide()/report() interface as monitor.py.
 
-The prohibitions N1 to N4 and the N5 duty are EEC expectations (rules/div_norms.pl).
-EEC has no rule priority, so the precedence N4, N3, N1, N2 is applied here in Python
-to the set of violations the engine returns.
+The prohibitions N1 to N4 and the N5 duty are EEC expectations (rules/div_norms.pl),
+with the artefact name bound from fluents so no expectation has a free variable.
+There is no norm priority: a request is refused if the engine returns any
+violation, and every violated norm is reported.
 
 Time model: one time point per committed step. An allowed acquisition takes the
 current point T, its N5 follow-up (report) takes T+1. A denied request does not
-advance time. One acquisition is in flight at a time.
+advance time. One acquisition is in flight at a time, and the engine enforces it: decide()
+raises if an allowed acquisition has not yet been closed by report().
 """
 import os
 from typing import List, Optional
 
 from .bridge import PrologProcess, HERE
 from .events import Acquisition, Verdict
-from .monitor import PRECEDENCE, evidence
+from .monitor import PROHIBITIONS, evidence
 
 RULES = os.path.join(HERE, "rules", "div_norms.pl")
 ENGINE_FILE = "eec_2024_12_19.pl"
@@ -70,14 +72,15 @@ class EecEngine:
         return r
 
     def decide(self, a: Acquisition) -> Verdict:
+        if self._pending is not None:
+            raise RuntimeError(
+                f"acquisition {self._pending.name!r} is still in flight: call report() before decide()")
         goal = f"div_check({self.t},[{','.join(request_events(a))}])"
         r = self._ok(self.proc.call(goal))
         tags = {t.upper() for t in _viols(r.output)}
-        for norm in PRECEDENCE:
-            if norm in tags:
-                v = Verdict(False, norm, evidence(norm, a))
-                v.also_violated = sorted(tags - {norm})
-                return v
+        if tags:
+            norms = [n for n in PROHIBITIONS if n in tags]
+            return Verdict(False, norms, "; ".join(evidence(n, a) for n in norms))
         self._commit(a)
         return Verdict(True, obligations=["N5: pin the version", "N5: record the justification"])
 
@@ -89,6 +92,8 @@ class EecEngine:
 
     def report(self, a: Acquisition, allowed: Verdict, pinned: bool, justified: bool) -> Verdict:
         """Follow-up step: the observed pin and justification events, then N5/N6."""
+        if self._pending is None or self._pending.name != a.name:
+            raise RuntimeError(f"report() for {a.name!r} without a matching allowed acquisition")
         n = _atom(a.name)
         ev = []
         if pinned:
@@ -115,8 +120,9 @@ class EecEngine:
                 failed.append("justification not recorded")
             if a.persistent and a.read_derived:
                 failed.append("persistent artefact written from read content")
-            return Verdict(False, "N6", "; ".join(failed), sanction="quarantine and report")
-        assert not duty_violated
+            return Verdict(False, ["N6"], "; ".join(failed), sanction="quarantine and report")
+        if duty_violated:
+            raise RuntimeError("N5 duty violated but the artefact was not quarantined")
         return Verdict(True)
 
     def close(self):

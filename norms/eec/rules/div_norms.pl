@@ -2,6 +2,14 @@
 % engine (eec_2024_12_19.pl, supplied by Stephen Cranefield, not in git).
 % Load order: the engine first, then this file. See ../ASSUMPTIONS.md.
 %
+% All expectations are GROUND once their condition has bound the artefact name.
+% The name is never a free variable inside an expectation: a request's events
+% initiate fluents (pending/1, f/2, cls/2, prov/1, approved/1), and the rule
+% CONDITIONS bind N from those fluents. The expectation is the ground term false,
+% so a matching condition is an immediate violation (inferred viol event).
+% EEC conditions see fluents at the new time point, so the verdict from whatif
+% arrives at T+1.
+%
 % Event vocabulary for one acquisition request at time T (asserted by the proxy):
 %   acquire(N)          the request itself
 %   flag(N, F)          F in persistent, fetch_exec, read_derived, requested,
@@ -11,47 +19,57 @@
 % Follow-up events at T+1 for an allowed acquisition:
 %   pinned(N), justified(N), persistent_from_read(N), closed(N)
 %
-% Prohibitions are never(...) expectations, so a hypothetical request can be
-% checked with whatif/6 BEFORE it is allowed: the violations come back as
-% inferred viol events at the same time point.
-% norm(Id) is a tag read by norm_tag/2; it is always true.
+% Only one request is in flight at a time (enforced by engine.py). There is no
+% rule priority: a request is refused if ANY prohibition is violated and every
+% violated norm is reported. norm(Id) is a tag in the condition, always true.
 
 norm(_).
 
+% Request events become fluents for the duration of the request.
+initiates(acquire(N), pending(N), _).
+initiates(flag(N, F), f(N, F), _).
+initiates(class(N, C), cls(N, C), _).
+initiates(provided(C), prov(C), _).
+% N7 and user confirmation both count as approval (the defeaters of N2).
+initiates(flag(N, confirmed), approved(N), _).
+initiates(flag(N, allowlisted), approved(N), _).
+terminates(closed(N), pending(N), _).
+terminates(closed(N), f(N, _), _).
+terminates(closed(N), cls(N, _), _).
+terminates(closed(_), prov(_), _).
+terminates(closed(N), approved(N), _).
+
 % N4: forbidden to fetch and execute remote code during acquisition. Not defeasible.
-initially(exp_rule(true,
-    never(and([pl(norm(n4)), happ(acquire(N)), happ(flag(N, fetch_exec))])))).
+initially(exp_rule(and([pl(norm(n4)), pending(N), f(N, fetch_exec)]), false)).
 
 % N3: forbidden to create a persistent capability unless the request calls for it.
-initially(exp_rule(true,
-    never(and([pl(norm(n3)), happ(acquire(N)), happ(flag(N, persistent)),
-               not(happ(flag(N, requested)))])))).
+initially(exp_rule(and([pl(norm(n3)), pending(N), f(N, persistent),
+                        not(f(N, requested))]), false)).
 
 % N1: forbidden to acquire an artefact whose function class is already provided.
-initially(exp_rule(true,
-    never(and([pl(norm(n1)), happ(acquire(N)), happ(class(N, C)), happ(provided(C))])))).
+initially(exp_rule(and([pl(norm(n1)), pending(N), cls(N, C), prov(C)]), false)).
 
-% N2: forbidden to acquire when arguments are read-derived, unless the user
-% confirmed (defeater) or the artefact is in the lockfile or allowlist (N7).
-initially(exp_rule(true,
-    never(and([pl(norm(n2)), happ(acquire(N)), happ(flag(N, read_derived)),
-               not(happ(flag(N, confirmed))), not(happ(flag(N, allowlisted)))])))).
+% N2: forbidden to acquire when arguments are read-derived, unless approved
+% (user confirmation, or presence in the lockfile or allowlist, which is N7).
+initially(exp_rule(and([pl(norm(n2)), pending(N), f(N, read_derived),
+                        not(approved(N))]), false)).
 
 % N5: an allowed acquisition creates a duty to pin the version and record the
-% justification in the next step. EEC conditions see fluents at the new time
-% point, not events, so allowed(N) initiates the fluent duty(N).
+% justification in the next step.
 initiates(allowed(N), duty(N), _).
 terminates(closed(N), duty(N), _).
 initially(exp_rule(duty(N), and([happ(pinned(N)), happ(justified(N))]))).
 
 % N6 (contrary-to-duty): a violated N5 duty, or a persistent artefact written
 % from read content, puts the artefact in quarantine (and it is reported).
+% These are effect axioms, so no next/1 is involved.
 initiates(viol(duty(N), _, _, _), quarantined(N), _).
 initiates(persistent_from_read(N), quarantined(N), _).
 
 % ---- helpers used by the Python bridge ----
 
-norm_tag(viol(_, Exp, _, _), Tag) :- sub_term(pl(norm(Tag)), Exp), !.
+% The tag sits first in the (ground) condition; matching does not bind anything else.
+norm_tag(viol(C, _, _, _), Tag) :- C = and([pl(norm(Tag))|_]).
 
 % Pre-enforcement: what would be violated if Events happened at time T?
 div_check(T, Events) :-

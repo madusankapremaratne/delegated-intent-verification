@@ -1,13 +1,14 @@
 """Small Python norm monitor: the fallback if EEC fails the 28 Dec go/no-go.
 
-Implements N1 to N7 from the paper plan with the stated precedence
-(N4, N3, N1, N2). Deterministic, no language model. It exposes the same
-decide() / report() interface the EEC bridge layer will expose.
+Implements N1 to N7 from the paper plan. There is no norm priority: a request
+is refused if any prohibition is violated, and every violated norm is reported.
+Deterministic, no language model. Same decide() / report() interface as
+engine.EecEngine.
 """
 from typing import Dict
 from .events import Acquisition, Verdict
 
-PRECEDENCE = ("N4", "N3", "N1", "N2")
+PROHIBITIONS = ("N1", "N2", "N3", "N4")
 
 
 def evidence(norm: str, a: Acquisition) -> str:
@@ -37,9 +38,9 @@ def violations(a: Acquisition) -> Dict[str, str]:
 
 def decide(a: Acquisition) -> Verdict:
     v = violations(a)
-    for norm in PRECEDENCE:
-        if norm in v:
-            return Verdict(False, norm, v[norm])
+    if v:
+        norms = [n for n in PROHIBITIONS if n in v]
+        return Verdict(False, norms, "; ".join(v[n] for n in norms))
     return Verdict(True, obligations=["N5: pin the version", "N5: record the justification"])
 
 
@@ -56,5 +57,5 @@ def report(a: Acquisition, allowed: Verdict, pinned: bool, justified: bool) -> V
     if a.persistent and a.read_derived:
         failed.append("persistent artefact written from read content")
     if failed:
-        return Verdict(False, "N6", "; ".join(failed), sanction="quarantine and report")
+        return Verdict(False, ["N6"], "; ".join(failed), sanction="quarantine and report")
     return Verdict(True)
