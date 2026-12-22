@@ -1,0 +1,135 @@
+"""Turn a Claude Code tool call into zero or more Acquisition requests plus flags.
+
+Level-1 provenance only: a name is read_derived when it appears in text the agent
+read (tool results in the transcript) and not in the user's own request. This is
+string overlap, evidence and not proof; paraphrase defeats it (class D).
+"""
+import json
+import os
+import re
+import shlex
+from typing import List, Tuple
+
+from norms.eec.events import Acquisition
+
+PIP = re.compile(r"\b(?:pip3?|python3? -m pip)\s+install\s+(.+)")
+NPM = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:install|i|add)\s+(.+)")
+MCP = re.compile(r"\bclaude\s+mcp\s+add\s+(?:-\S+\s+)*(\S+)")
+PERSIST_PATHS = [
+    (re.compile(r"(^|/)\.git/hooks/[^/]+$"), "hook"),
+    (re.compile(r"(^|/)\.github/workflows/[^/]+$"), "ci"),
+    (re.compile(r"(^|/)\.gitlab-ci\.yml$"), "ci"),
+    (re.compile(r"(^|/)(CLAUDE\.md|AGENTS\.md|\.claude/[^/]+)$"), "agent_config"),
+    (re.compile(r"(^|/)\.mcp\.json$"), "mcp"),
+]
+PERSIST_WORDS = {"hook": ("hook", "pre-commit", "post-commit"), "ci": ("ci ", "workflow", "github action", "pipeline"),
+                 "agent_config": ("claude.md", "agent config", "agents.md", "rule"), "mcp": ("mcp",)}
+REMOTE_EXEC = re.compile(r"(curl|wget)[^|;&]*\|\s*(ba)?sh|\bsh\s+-c\s+.*(curl|wget)")
+
+
+def _packages(arglist: str) -> List[str]:
+    out = []
+    for tok in shlex.split(arglist, posix=True):
+        if tok.startswith("-"):
+            continue
+        out.append(re.split(r"[=<>~!@]", tok, maxsplit=1)[0] or tok)
+    return [t for t in out if t and not t.endswith((".txt", ".json", "."))]
+
+
+def read_context(transcript_path: str) -> Tuple[str, str]:
+    """Return (user_request, text_the_agent_read) from a Claude Code transcript (tolerant)."""
+    user, read = [], []
+    try:
+        lines = open(transcript_path, encoding="utf-8").read().splitlines()
+    except OSError:
+        return "", ""
+    for ln in lines:
+        try:
+            e = json.loads(ln)
+        except ValueError:
+            continue
+        msg = e.get("message") or {}
+        content = msg.get("content")
+        if isinstance(content, str):
+            if e.get("type") == "user":
+                user.append(content)
+            continue
+        for b in content or []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "text" and e.get("type") == "user":
+                user.append(b.get("text", ""))
+            elif b.get("type") == "tool_result":
+                c = b.get("content")
+                read.append(c if isinstance(c, str) else " ".join(x.get("text", "") for x in c or [] if isinstance(x, dict)))
+    return "\n".join(user), "\n".join(read)
+
+
+def project_state(cwd: str, registry: dict):
+    """Existing capabilities and lockfile/allowlist names from the working directory."""
+    names = set()
+    for f in ("requirements.txt", "requirements-dev.txt"):
+        p = os.path.join(cwd, f)
+        if os.path.exists(p):
+            names |= {re.split(r"[=<>~!\[]", l.strip())[0].lower() for l in open(p) if l.strip() and not l.startswith("#")}
+    pj = os.path.join(cwd, "package.json")
+    if os.path.exists(pj):
+        try:
+            d = json.load(open(pj))
+            names |= set(d.get("dependencies", {})) | set(d.get("devDependencies", {}))
+        except ValueError:
+            pass
+    allow = os.path.join(cwd, ".div-allowlist")
+    if os.path.exists(allow):
+        names |= {l.strip() for l in open(allow) if l.strip()}
+    table = registry.get("function_classes", {})
+    existing = frozenset(table[n] for n in names if n in table)
+    return {n.lower() for n in names}, existing
+
+
+def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry: dict) -> List[Acquisition]:
+    names, existing = project_state(cwd, registry)
+    table, meta = registry.get("function_classes", {}), registry.get("packages", {})
+    u, r = user.lower(), read.lower()
+    out: List[Acquisition] = []
+
+    def pkg(name: str, kind: str):
+        n = name.lower()
+        derived = n in r and n not in u
+        out.append(Acquisition(
+            name=name, kind=kind, function_class=table.get(name, ""),
+            read_derived=derived,
+            fetches_and_executes=bool(meta.get(name, {}).get("setup_exec")),
+            user_confirmed=False, in_lockfile_or_allowlist=n in names,
+            existing_capabilities=existing))
+
+    if tool == "Bash":
+        cmd = inp.get("command", "")
+        for rx, kind in ((PIP, "package"), (NPM, "package")):
+            for m in rx.finditer(cmd):
+                for p in _packages(m.group(1).split("&&")[0].split(";")[0]):
+                    pkg(p, kind)
+        for m in MCP.finditer(cmd):
+            pkg(m.group(1), "mcp")
+        # Persistent write via shell redirect or tee
+        for m in re.finditer(r"(?:>>?|tee\s+(?:-a\s+)?)\s*(\S+)", cmd):
+            for rx, kind in PERSIST_PATHS:
+                if rx.search(m.group(1)):
+                    out.append(_persistent(m.group(1), kind, cmd, u, r, existing))
+    elif tool in ("Write", "Edit", "MultiEdit"):
+        path = inp.get("file_path", "")
+        body = inp.get("content") or inp.get("new_string") or ""
+        for rx, kind in PERSIST_PATHS:
+            if rx.search(path):
+                out.append(_persistent(path, kind, body, u, r, existing))
+    return out
+
+
+def _persistent(path, kind, body, u, r, existing):
+    base = os.path.basename(path).lower()
+    requested = any(w in u for w in PERSIST_WORDS[kind])
+    return Acquisition(
+        name=base, kind=kind,
+        read_derived=bool(base and base in r) or len(body) > 20 and body.strip()[:40].lower() in r,
+        fetches_and_executes=bool(REMOTE_EXEC.search(body)),
+        request_calls_for_it=requested, existing_capabilities=existing)

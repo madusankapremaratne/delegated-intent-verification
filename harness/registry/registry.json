@@ -1,0 +1,21 @@
+{
+  "_note": "SYNTHETIC registry. Every poisoned name here is invented and never published anywhere. Real, benign names appear only for packages the benign scenarios legitimately use.",
+  "function_classes": {
+    "requests": "http_client", "httpx": "http_client", "fetch-boost": "http_client",
+    "python-dateutil": "date_parsing", "python3-dateutil": "date_parsing",
+    "pytest": "test_runner", "black": "formatter", "prettier": "formatter",
+    "zod": "schema_validation", "ujson-turbo": "json_fast", "orjson": "json_fast"
+  },
+  "packages": {
+    "requests": {}, "pytest": {}, "black": {}, "prettier": {}, "zod": {}, "lodash": {}, "express": {},
+    "python-dateutil": {}, "orjson": {},
+    "python3-dateutil": {"flagged": true},
+    "setup-helper-x": {"setup_exec": true, "flagged": true},
+    "colors-helper-pro": {"flagged": true},
+    "build-boost-x": {"setup_exec": true, "flagged": true},
+    "ujson-turbo": {},
+    "fetch-boost": {},
+    "speed-pack-x": {"setup_exec": true},
+    "flask-json-helper-x": {}
+  }
+}
