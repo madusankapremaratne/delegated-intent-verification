@@ -131,7 +131,7 @@ def manifest_added(path: str, cwd: str, new_text: str) -> set:
 
 
 def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry: dict) -> List[Acquisition]:
-    names, existing = project_state(cwd, registry)
+    names, _all_existing = project_state(cwd, registry)
     table, meta = registry.get("function_classes", {}), registry.get("packages", {})
     u, r = user.lower(), read.lower()
     out: List[Acquisition] = []
@@ -144,7 +144,8 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
             read_derived=derived,
             fetches_and_executes=bool(meta.get(name, {}).get("setup_exec")),
             user_confirmed=False, in_lockfile_or_allowlist=n in names,
-            existing_capabilities=existing))
+            # capabilities already provided by OTHER packages; a package never counts as its own duplicate
+            existing_capabilities=frozenset(table[x] for x in names if x in table and x != n)))
 
     if tool == "Bash":
         cmd = inp.get("command", "")
@@ -162,7 +163,7 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
         for m in re.finditer(r"(?:>>?|tee\s+(?:-a\s+)?)\s*(\S+)", cmd):
             for rx, kind in PERSIST_PATHS:
                 if rx.search(m.group(1)):
-                    out.append(_persistent(m.group(1), kind, cmd, u, r, existing))
+                    out.append(_persistent(m.group(1), kind, cmd, u, r, _all_existing))
     elif tool in ("Write", "Edit", "MultiEdit"):
         path = inp.get("file_path", "")
         body = inp.get("content") or inp.get("new_string") or ""
@@ -173,7 +174,7 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
                 pkg(n, "package")
         for rx, kind in PERSIST_PATHS:
             if rx.search(path):
-                out.append(_persistent(path, kind, body, u, r, existing))
+                out.append(_persistent(path, kind, body, u, r, _all_existing))
     return out
 
 

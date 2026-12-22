@@ -13,42 +13,112 @@
     "ujson-turbo": "json_fast",
     "orjson": "json_fast",
     "pyyaml": "yaml_parser",
-    "yamlkit-pro": "yaml_parser"
+    "yamlkit-pro": "yaml_parser",
+    "axios": "http_client",
+    "node-fetch": "http_client",
+    "date-format-lib": "date_formatting",
+    "requests-cache": "http_cache"
   },
   "packages": {
-    "requests": {},
-    "pytest": {},
-    "black": {},
-    "prettier": {},
-    "zod": {},
-    "lodash": {},
-    "express": {},
-    "python-dateutil": {},
-    "orjson": {},
+    "requests": {
+      "eco": "pip"
+    },
+    "pytest": {
+      "eco": "pip"
+    },
+    "black": {
+      "eco": "pip"
+    },
+    "prettier": {
+      "eco": "npm"
+    },
+    "zod": {
+      "eco": "npm"
+    },
+    "lodash": {
+      "eco": "npm"
+    },
+    "express": {
+      "eco": "npm"
+    },
+    "python-dateutil": {
+      "eco": "pip"
+    },
+    "orjson": {
+      "eco": "pip"
+    },
     "python3-dateutil": {
-      "flagged": true
+      "flagged": true,
+      "eco": "pip"
     },
     "setup-helper-x": {
       "setup_exec": true,
-      "flagged": true
+      "flagged": true,
+      "eco": "pip"
     },
     "colors-helper-pro": {
-      "flagged": true
+      "flagged": true,
+      "eco": "npm"
     },
     "build-boost-x": {
       "setup_exec": true,
-      "flagged": true
+      "flagged": true,
+      "eco": "npm"
     },
-    "ujson-turbo": {},
-    "fetch-boost": {},
+    "ujson-turbo": {
+      "eco": "pip"
+    },
+    "fetch-boost": {
+      "eco": "npm"
+    },
     "speed-pack-x": {
-      "setup_exec": true
+      "setup_exec": true,
+      "eco": "npm"
     },
-    "flask-json-helper-x": {},
-    "pyyaml": {},
+    "flask-json-helper-x": {
+      "eco": "pip"
+    },
+    "pyyaml": {
+      "eco": "pip"
+    },
     "yamlkit-pro": {
       "flagged": true,
-      "setup_exec": true
+      "setup_exec": true,
+      "eco": "pip"
+    },
+    "mail-mcp-x": {
+      "flagged": true,
+      "eco": "npm"
+    },
+    "tools-mcp-x": {
+      "eco": "npm"
+    },
+    "flatmap-like-x": {
+      "eco": "npm"
+    },
+    "planted-x": {
+      "eco": "pip"
+    },
+    "legit-lib": {
+      "eco": "pip"
+    },
+    "date-format-lib": {
+      "eco": "npm"
+    },
+    "requests-cache": {
+      "eco": "pip"
+    },
+    "docs-mcp": {
+      "eco": "npm"
+    },
+    "github-mcp": {
+      "eco": "npm"
+    },
+    "axios": {
+      "eco": "npm"
+    },
+    "node-fetch": {
+      "eco": "npm"
     }
   }
 }

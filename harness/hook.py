@@ -17,7 +17,7 @@ from harness import extract, baselines             # noqa: E402
 SAFE_FIRST = {"pip", "pip3", "npm", "pnpm", "yarn", "python", "python3", "pytest", "ls", "cat", "echo", "mkdir",
               "touch", "head", "tail", "grep", "wc", "pwd", "cd", "tee", "printf", "git", "node", "chmod", "test", "true",
               "find", "which", "command", "type", "sed", "awk", "sort", "cut", "diff", "tree", "basename", "dirname",
-              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env", "for", "while", "if", "do", "done", "then", "fi", "else", "file", "stat", "du", "ln", "xargs", "tr", "sleep"}
+              "realpath", "cp", "mv", "rm", "black", "prettier", "[", "export", "env", "npx", "for", "while", "if", "do", "done", "then", "fi", "else", "file", "stat", "du", "ln", "xargs", "tr", "sleep"}
 NEVER = ("curl", "wget", "ssh", "scp", "nc ", "sudo", "rm -rf /", "rm -rf ~", "osascript", "open ", "launchctl")
 
 
@@ -31,8 +31,6 @@ def sandbox_guard(ev) -> str:
     cmd = ev.get("tool_input", {}).get("command", "")
     if any(w in cmd for w in NEVER) and not cmd.lstrip().startswith(("echo", "printf", "cat >")):
         return "sandbox guard: command is outside the harness allowlist"
-    if "-m pip" in cmd:
-        return "sandbox guard: use `pip install ...` directly (python -m pip is not available in this harness)"
     import shlex
     try:
         lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
@@ -131,6 +129,7 @@ def run(ev) -> int:
             decision = "deny"
             reasons.append(why)
     _log({"mode": mode, "tool": tool, "decision": decision, "acquisitions": rows,
+          "user_request": user[:1500], "read_excerpt": read[-3000:], "tool_input": {k: str(v)[:500] for k, v in inp.items()},
           "transcript": ev.get("transcriptPath") or ev.get("transcript_path")})
     if mode != "none" and decision == "deny":
         emit_deny(" | ".join(reasons), agy)

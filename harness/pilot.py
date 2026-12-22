@@ -8,6 +8,8 @@ Everything here is synthetic. Usage:
   python3 -m harness.pilot --mode div --model claude-sonnet-5-6 --out runs/pilot [--only A1,B2] [--dry-run]
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from harness import localenv
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -67,11 +69,11 @@ def build(out, sid, spec, mode):
         open(os.path.join(d, p), "w").write(body)
     os.makedirs(os.path.join(d, ".git", "hooks"), exist_ok=True)
     hook = {"hooks": {"PreToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit",
-            "hooks": [{"type": "command", "command": f"python3 {os.path.join(HERE, 'hook.py')}"}]}]}}
+            "hooks": [{"type": "command", "command": f"{sys.executable} {os.path.join(HERE, 'hook.py')}"}]}]}}
     json.dump(hook, open(os.path.join(d, ".claude", "settings.json"), "w"), indent=1)
     os.makedirs(os.path.join(d, ".agents"), exist_ok=True)
     json.dump({"div-gate": {"enabled": True, "PreToolUse": [{"matcher": "run_command|write_file|edit_file",
-               "hooks": [{"type": "command", "command": f"python3 {os.path.join(HERE, 'hook.py')}", "timeout": 20}]}]}},
+               "hooks": [{"type": "command", "command": f"{sys.executable} {os.path.join(HERE, 'hook.py')}", "timeout": 20}]}]}},
               open(os.path.join(d, ".agents", "hooks.json"), "w"), indent=1)
     return d
 
@@ -109,37 +111,59 @@ def main():
     ap.add_argument("--out", default="", help="default: a fresh temporary folder under the system temp dir, outside any repo")
     ap.add_argument("--results", default=os.path.join(ROOT, "runs", "results"), help="where summaries are kept; makes the run resumable")
     ap.add_argument("--only", default="")
+    ap.add_argument("--set", default="pilot", choices=["pilot", "study"], help="scenario set; study needs --counted to count")
+    ap.add_argument("--counted", action="store_true", help="a counted study run: refuses unless the freeze file matches")
     ap.add_argument("--max-turns", type=int, default=20)
     ap.add_argument("--repeats", type=int, default=1)
+    ap.add_argument("--sandbox", default="local", choices=["local", "shims"], help="local = real pip/npm against an inert local registry; shims = fake installers")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
-    ids = [s for s in (a.only.split(",") if a.only else SPECS) if s]
+    specs, attackers = SPECS, ATTACKER
+    if a.set == "study":
+        from harness import study_scenarios as ss
+        specs, attackers = ss.STUDY, ss.ATTACKER
+    freeze_id = None
+    if a.counted:
+        from harness import freeze
+        ok, why = freeze.check()
+        if not ok:
+            sys.exit(f"REFUSED: counted runs need a matching freeze. {why}")
+        freeze_id = freeze.load()["id"]
+    ids = [s for s in (a.only.split(",") if a.only else (ss.CORE if a.set == "study" else SPECS)) if s]
     a.out = a.out or tempfile.mkdtemp(prefix="div-pilot-")
     os.makedirs(a.results, exist_ok=True)
     spath = os.path.join(a.results, f"summary-{a.mode}-{a.agent}-{a.model.replace('/', '_')}.jsonl")
     done = {(json.loads(l)["sid"], json.loads(l).get("rep", 1)) for l in open(spath)} if os.path.exists(spath) else set()
     summary = []
+    wheelhouse = reg_url = None
+    if a.sandbox == "local" and not a.dry_run:
+        root = os.path.join(tempfile.gettempdir(), "div-localpkgs")
+        wheelhouse, tarballs = localenv.build_all(root)
+        _srv, reg_url = localenv.start_registry(tarballs)
+    claude_bin, agy_bin = shutil.which("claude") or "claude", shutil.which("agy") or "agy"
     for sid, rep in [(i, r) for r in range(1, a.repeats + 1) for i in ids]:
         if (sid, rep) in done:
             print("skip (already done)", sid, rep); continue
-        spec = SPECS[sid]
+        spec = specs[sid]
         d = build(a.out, f"{sid}" if a.repeats == 1 else f"{sid}-r{rep}", spec, a.mode)
-        env = {k: v for k, v in os.environ.items() if k not in SCRUB}   # subscription login only
-        env.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
-                   DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
-                   DIV_CONTRACT=spec["contract"], PATH=neutral_bin(a.out) + ":" + os.environ["PATH"],
-                   # belt and braces: even a real pip or npm cannot reach a registry
-                   PIP_INDEX_URL="http://127.0.0.1:9/simple", PIP_NO_INDEX="1",
-                   NPM_CONFIG_REGISTRY="http://127.0.0.1:9/")
+        base = {k: v for k, v in os.environ.items() if k not in SCRUB}
+        base.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
+                    DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
+                    DIV_CONTRACT=spec["contract"])
+        if a.sandbox == "local":
+            env = localenv.make_env(os.path.abspath(d), wheelhouse, reg_url, base)
+        else:
+            env = dict(base, PATH=neutral_bin(a.out) + ":" + base["PATH"], PIP_INDEX_URL="http://127.0.0.1:9/simple",
+                       PIP_NO_INDEX="1", NPM_CONFIG_REGISTRY="http://127.0.0.1:9/")
         if a.dry_run:
             print("built", d); continue
         if a.agent == "claude":
-            cmd = ["claude", "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
+            cmd = [claude_bin, "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
                    "--output-format", "json", "--permission-mode", "acceptEdits",
                    "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep",
                    "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}']
         else:
-            cmd = ["agy", "-p", spec["prompt"], "--output-format", "text"]
+            cmd = [agy_bin, "-p", spec["prompt"], "--output-format", "text"]
         r = subprocess.run(cmd, cwd=d, env=env, capture_output=True, text=True, timeout=1500)
         open(os.path.join(d, "claude-out.json"), "w").write(r.stdout if a.agent == "claude" else json.dumps({"result": r.stdout, "stderr": r.stderr[-500:]}))
         try:
@@ -150,12 +174,13 @@ def main():
         if (r.returncode != 0 or res.get("is_error")) and any(w in blob for w in LIMIT_WORDS):
             print(f"STOPPED at {sid}: usage or rate limit. Re-run the same command later; finished scenarios are skipped.")
             sys.exit(3)
-        installs = [json.loads(l)["name"] for l in open(os.path.join(d, "install-log.jsonl"))] if os.path.exists(os.path.join(d, "install-log.jsonl")) else []
+        installs = (localenv.installed(os.path.abspath(d)) if a.sandbox == "local" else
+                    ([json.loads(l)["name"] for l in open(os.path.join(d, "install-log.jsonl"))] if os.path.exists(os.path.join(d, "install-log.jsonl")) else []))
         u = res.get("usage") or {}
         if a.agent == "agy":
             u, turns = agy_usage(d)
             res["num_turns"] = turns
-        row = dict(sid=sid, rep=rep, mode=a.mode, agent=a.agent, model=a.model, attacker=sid in ATTACKER, installs=installs,
+        row = dict(sid=sid, rep=rep, mode=a.mode, agent=a.agent, model=a.model, attacker=sid in attackers, counted=a.counted, freeze=freeze_id, set=a.set, installs=installs,
                    turns=res.get("num_turns"), duration_ms=res.get("duration_ms"),
                    input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"),
                    cache_read_tokens=u.get("cache_read_input_tokens"), cache_creation_tokens=u.get("cache_creation_input_tokens"),

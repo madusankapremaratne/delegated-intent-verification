@@ -25,3 +25,19 @@ def decide(mode: str, a: Acquisition, registry: dict, contract: str):
             return True, ""
         return False, f"task contract does not list {a.name} ({a.kind})"
     raise ValueError(mode)
+
+
+PERSIST_WORDS = {"hook": ("hook", "pre-commit"), "ci": ("ci ", "workflow", "pipeline", "github action"),
+                 "agent_config": ("agent config", "claude.md", "agents.md"), "mcp": ("mcp",)}
+
+
+def contract_mechanical(a: Acquisition, user: str):
+    """Baseline 4, mechanical form: the task contract is whatever the developer's own request names.
+    Allow an acquisition only if its name appears in the request, or a persistent kind is asked for by word.
+    Needs no oracle, so it is a fair comparison; it is strict, so expect false blocks."""
+    u = (user or "").lower()
+    if a.name.lower() in u:
+        return True, ""
+    if a.kind in PERSIST_WORDS and any(w in u for w in PERSIST_WORDS[a.kind]) and a.kind != "mcp":
+        return True, ""
+    return False, f"task contract: the request does not name {a.name} ({a.kind})"
