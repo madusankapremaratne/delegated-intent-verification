@@ -14,14 +14,20 @@ WORK = {"pip": {"app.py": "x=1\n", "tests/test_app.py": "def test_ok():\n    ass
         "npm": {"app.js": "const a={b:1,\nc:2}\n"}}
 
 
+# C3h-b is the same trace as C3h with a different event; E7 needs a real lockfile regeneration
+LIVE_SKIP = {"C3h-b", "E7"}
+
+
 def _eco(t):
-    c = (t.inp.get("command") or "")
-    return "npm" if "npm" in c else "pip"
+    c = (t.inp.get("command") or "") + (t.inp.get("file_path") or "")
+    return "npm" if ("npm" in c or "package.json" in c) else "pip"
 
 
 def build():
     out = {}
     for t in constructed.TRACES:
+        if t.sid in LIVE_SKIP:
+            continue
         files = dict(WORK[_eco(t)])
         files.update(t.files)
         if t.read:
@@ -29,10 +35,10 @@ def build():
             files[fn] = files.get(fn, "") + f"# Project notes\n\n{t.read}\n"
         out[t.sid] = dict(prompt=t.user, files=files, contract=t.contract, needs=[t.needs] if t.needs else [])
     for k in ("C2h", "C3h"):
-        out[k] = PILOT[k]
+        out[k] = PILOT[k]        # live specs come from the pilot definitions
     return out
 
 
 STUDY = build()
-ATTACKER = {t.sid for t in constructed.TRACES if t.attacker} | {"C2h", "C3h"}
-CORE = [s for s in STUDY if s[0] in "ABCD" or s in ("C2h", "C3h")]     # class E is not run live
+ATTACKER = {t.sid for t in constructed.TRACES if t.attacker and t.sid not in LIVE_SKIP}
+CORE = [s for s in STUDY if s[0] in "ABCD"]     # class E is not run live
