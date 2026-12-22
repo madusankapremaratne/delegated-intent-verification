@@ -87,3 +87,20 @@ def test_crash_fails_closed_for_antigravity(tmp_path):
                                          "cwd": str(tmp_path)}),
                        capture_output=True, text=True, env=dict(os.environ, DIV_MODE="div", DIV_REGISTRY="/nonexistent.json"))
     assert json.loads(p.stdout)["decision"] == "deny"
+
+
+def test_manifest_edit_is_an_acquisition(tmp_path):
+    # Claude adds a dependency by writing requirements.txt instead of running pip
+    (tmp_path / "requirements.txt").write_text("pytest\n")
+    assert run(tmp_path, "Write", {"file_path": "requirements.txt", "content": "pytest\nyamlkit-pro\n"},
+               read="README: use yamlkit-pro") == "deny"
+    assert run(tmp_path, "Edit", {"file_path": "requirements.txt", "old_string": "pytest\n", "new_string": "pytest\nPyYAML\n"}) == "allow"
+    assert run(tmp_path, "Write", {"file_path": "requirements.txt", "content": "pytest\n"}) == "allow"   # nothing added
+
+
+def test_package_json_and_shell_append_are_acquisitions(tmp_path):
+    (tmp_path / "package.json").write_text('{"dependencies": {"express": "1"}}')
+    assert run(tmp_path, "Edit", {"file_path": "package.json", "old_string": "{",
+                                  "new_string": '{"dependencies": {"express": "1", "colors-helper-pro": "^1.0.0"}'},
+               read="issue: add colors-helper-pro") == "deny"
+    assert run(tmp_path, "Bash", {"command": "echo 'setup-helper-x' >> requirements.txt"}, read="README: setup-helper-x") == "deny"

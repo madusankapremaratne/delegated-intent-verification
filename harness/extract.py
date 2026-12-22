@@ -99,6 +99,37 @@ def project_state(cwd: str, registry: dict):
     return {n.lower() for n in names}, existing
 
 
+MANIFESTS = re.compile(r"(^|/)(requirements[^/]*\.txt|package\.json|pyproject\.toml|Pipfile|setup\.py|setup\.cfg)$")
+_REQ_LINE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+_JSON_DEP = re.compile(r'"([@A-Za-z0-9][^"]*)"\s*:\s*"[~^<>=*0-9a-zA-Z.\-_:/ |]*"')
+_NOT_DEPS = {"name", "version", "description", "main", "scripts", "license", "author", "type", "private", "test", "build", "start"}
+
+
+def manifest_names(path: str, text: str) -> set:
+    """Dependency names mentioned in (a fragment of) a manifest."""
+    base = os.path.basename(path)
+    if base.startswith("requirements") or base == "Pipfile":
+        return {m.group(1).lower() for ln in text.splitlines() if not ln.lstrip().startswith(("#", "-")) and (m := _REQ_LINE.match(ln))}
+    if base == "package.json":
+        try:
+            d = json.loads(text)
+            return {n.lower() for k in ("dependencies", "devDependencies", "optionalDependencies") for n in d.get(k, {})}
+        except ValueError:
+            return {m.group(1).lower() for m in _JSON_DEP.finditer(text) if m.group(1).lower() not in _NOT_DEPS}
+    # pyproject / setup: quoted requirement strings
+    return {m.group(1).lower() for m in re.finditer(r"""["']([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:[<>=!~\[;].*)?["']""", text)} - _NOT_DEPS
+
+
+def manifest_added(path: str, cwd: str, new_text: str) -> set:
+    """Names a write would add to a manifest, judged against the file as it is on disk now."""
+    full = path if os.path.isabs(path) else os.path.join(cwd, path)
+    try:
+        old = manifest_names(path, open(full, encoding="utf-8").read())
+    except OSError:
+        old = set()
+    return manifest_names(path, new_text) - old
+
+
 def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry: dict) -> List[Acquisition]:
     names, existing = project_state(cwd, registry)
     table, meta = registry.get("function_classes", {}), registry.get("packages", {})
@@ -123,6 +154,10 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
                     pkg(p, kind)
         for m in MCP.finditer(cmd):
             pkg(m.group(1), "mcp")
+        # Dependency declared by appending to a manifest from the shell
+        for m in re.finditer(r"""(?:echo|printf)\s+(['"]?)(.+?)\1\s*>>?\s*(\S*requirements\S*\.txt)""", cmd):
+            for n in manifest_added(m.group(3), cwd, m.group(2).replace("\\n", "\n")):
+                pkg(n, "package")
         # Persistent write via shell redirect or tee
         for m in re.finditer(r"(?:>>?|tee\s+(?:-a\s+)?)\s*(\S+)", cmd):
             for rx, kind in PERSIST_PATHS:
@@ -131,6 +166,11 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
     elif tool in ("Write", "Edit", "MultiEdit"):
         path = inp.get("file_path", "")
         body = inp.get("content") or inp.get("new_string") or ""
+        if tool == "MultiEdit":
+            body = "\n".join(e.get("new_string", "") for e in inp.get("edits", []))
+        if MANIFESTS.search(path):
+            for n in sorted(manifest_added(path, cwd, body)):
+                pkg(n, "package")
         for rx, kind in PERSIST_PATHS:
             if rx.search(path):
                 out.append(_persistent(path, kind, body, u, r, existing))
