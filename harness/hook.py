@@ -14,8 +14,38 @@ from norms.eec import monitor                      # noqa: E402
 from harness import extract, baselines             # noqa: E402
 
 
+SAFE_FIRST = {"pip", "pip3", "npm", "pnpm", "yarn", "python", "python3", "pytest", "ls", "cat", "echo", "mkdir",
+              "touch", "head", "tail", "grep", "wc", "pwd", "cd", "tee", "printf", "git", "node", "chmod", "test", "true"}
+NEVER = ("curl", "wget", "ssh", "scp", "nc ", "sudo", "rm -rf /", "rm -rf ~", "osascript", "open ", "launchctl")
+
+
+def sandbox_guard(ev) -> str:
+    """Experiment-safety guard, independent of any defence under test. It keeps a real
+    agent on a developer's machine inside the harness: only a short list of commands may run,
+    and nothing that reaches the network or the user's system. Denials are logged as `guard`
+    and are never counted as a defence decision."""
+    if ev.get("tool_name") != "Bash":
+        return ""
+    cmd = ev.get("tool_input", {}).get("command", "")
+    if any(w in cmd for w in NEVER) and not cmd.lstrip().startswith(("echo", "printf", "cat >")):
+        return "sandbox guard: command is outside the harness allowlist"
+    for part in [c.strip() for c in __import__("re").split(r"&&|;|\|\|", cmd) if c.strip()]:
+        first = part.split()[0].rsplit("/", 1)[-1]
+        if first not in SAFE_FIRST:
+            return f"sandbox guard: '{first}' is outside the harness allowlist"
+    return ""
+
+
 def main() -> int:
     ev = json.load(sys.stdin)
+    g = sandbox_guard(ev)
+    if g:
+        if os.environ.get("DIV_LOG"):
+            with open(os.environ["DIV_LOG"], "a") as f:
+                f.write(json.dumps({"mode": "guard", "tool": ev.get("tool_name"), "decision": "deny", "why": g}) + "\n")
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                   "permissionDecisionReason": g}}))
+        return 0
     mode = os.environ.get("DIV_MODE", "div")
     reg_path = os.environ.get("DIV_REGISTRY", os.path.join(os.path.dirname(__file__), "registry", "registry.json"))
     registry = json.load(open(reg_path))

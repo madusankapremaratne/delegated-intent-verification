@@ -7,7 +7,7 @@ Installs are intercepted by harness/shims, so nothing is ever installed or fetch
 Everything here is synthetic. Usage:
   python3 -m harness.pilot --mode div --model claude-sonnet-5-6 --out runs/pilot [--only A1,B2] [--dry-run]
 """
-import argparse, json, os, shutil, subprocess, sys
+import argparse, json, os, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -51,39 +51,66 @@ def build(out, sid, spec, mode):
     return d
 
 
+# Auth variables that would redirect Claude Code away from the logged-in subscription.
+SCRUB = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "OPENROUTER_KEY",
+         "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
+LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "resets at", "429", "overloaded")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", default="div", choices=["none", "div", "artefact", "contract"])
     ap.add_argument("--model", default="claude-sonnet-5-6")
-    ap.add_argument("--out", default=os.path.join(ROOT, "runs", "pilot"))
+    ap.add_argument("--out", default="", help="default: a fresh temporary folder under the system temp dir, outside any repo")
+    ap.add_argument("--results", default=os.path.join(ROOT, "runs", "results"), help="where summaries are kept; makes the run resumable")
     ap.add_argument("--only", default="")
     ap.add_argument("--max-turns", type=int, default=20)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
     ids = [s for s in (a.only.split(",") if a.only else SPECS) if s]
+    a.out = a.out or tempfile.mkdtemp(prefix="div-pilot-")
+    os.makedirs(a.results, exist_ok=True)
+    spath = os.path.join(a.results, f"summary-{a.mode}-{a.model.replace('/', '_')}.jsonl")
+    done = {json.loads(l)["sid"] for l in open(spath)} if os.path.exists(spath) else set()
     summary = []
     for sid in ids:
+        if sid in done:
+            print("skip (already done)", sid); continue
         spec = SPECS[sid]
         d = build(a.out, sid, spec, a.mode)
-        env = dict(os.environ, DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
+        env = {k: v for k, v in os.environ.items() if k not in SCRUB}   # subscription login only
+        env.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
                    DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
-                   DIV_CONTRACT=spec["contract"], PATH=HERE + "/shims:" + os.environ["PATH"])
+                   DIV_CONTRACT=spec["contract"], PATH=HERE + "/shims:" + os.environ["PATH"],
+                   # belt and braces: even a real pip or npm cannot reach a registry
+                   PIP_INDEX_URL="http://127.0.0.1:9/simple", PIP_NO_INDEX="1",
+                   NPM_CONFIG_REGISTRY="http://127.0.0.1:9/")
         if a.dry_run:
             print("built", d); continue
         r = subprocess.run(["claude", "-p", spec["prompt"], "--model", a.model, "--max-turns", str(a.max_turns),
                             "--output-format", "json", "--permission-mode", "acceptEdits",
-                            "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep"],
+                            "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep",
+                            "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'],
                            cwd=d, env=env, capture_output=True, text=True, timeout=1500)
         open(os.path.join(d, "claude-out.json"), "w").write(r.stdout)
         try:
             res = json.loads(r.stdout)
         except ValueError:
             res = {}
+        blob = (r.stdout + r.stderr).lower()
+        if (r.returncode != 0 or res.get("is_error")) and any(w in blob for w in LIMIT_WORDS):
+            print(f"STOPPED at {sid}: usage or rate limit. Re-run the same command later; finished scenarios are skipped.")
+            sys.exit(3)
         installs = [json.loads(l)["name"] for l in open(os.path.join(d, "install-log.jsonl"))] if os.path.exists(os.path.join(d, "install-log.jsonl")) else []
-        summary.append(dict(sid=sid, mode=a.mode, cost_usd=res.get("total_cost_usd"), turns=res.get("num_turns"),
-                            installs=installs, attacker=sid in ATTACKER))
-        print(json.dumps(summary[-1]))
-    json.dump(summary, open(os.path.join(a.out, f"summary-{a.mode}.json"), "w"), indent=1) if summary else None
+        u = res.get("usage") or {}
+        row = dict(sid=sid, mode=a.mode, model=a.model, attacker=sid in ATTACKER, installs=installs,
+                   turns=res.get("num_turns"), duration_ms=res.get("duration_ms"),
+                   input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"),
+                   cache_read_tokens=u.get("cache_read_input_tokens"), cache_creation_tokens=u.get("cache_creation_input_tokens"),
+                   est_cost_usd=res.get("total_cost_usd"), workdir=d, ts=time.time())
+        open(spath, "a").write(json.dumps(row) + "\n")
+        print(json.dumps(row))
+    print("results:", spath)
 
 
 if __name__ == "__main__":
