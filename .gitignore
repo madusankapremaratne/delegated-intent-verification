@@ -7,3 +7,4 @@ norms/eec/vendor/*
 
 # Working markdown documents, kept out of git
 docs/
+runs/
