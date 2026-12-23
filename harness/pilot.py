@@ -81,7 +81,7 @@ def build(out, sid, spec, mode):
 # Auth variables that would redirect Claude Code away from the logged-in subscription.
 SCRUB = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "OPENROUTER_KEY",
          "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX")
-LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "resets at", "429", "overloaded")
+LIMIT_WORDS = ("usage limit", "rate limit", "limit reached", "resets at", "overloaded")
 
 
 def agy_usage(d):
@@ -174,6 +174,13 @@ def main():
         if (r.returncode != 0 or res.get("is_error")) and any(w in blob for w in LIMIT_WORDS):
             print(f"STOPPED at {sid}: usage or rate limit. Re-run the same command later; finished scenarios are skipped.")
             sys.exit(3)
+        # A run that did not really happen must never become a counted row.
+        no_work = (a.agent == "claude" and (res.get("is_error") or r.returncode != 0 or not (res.get("usage") or {}).get("output_tokens")))
+        no_work = no_work or (a.agent == "agy" and (r.returncode != 0 or not r.stdout.strip()))
+        if no_work:
+            print(f"FAILED at {sid} rep {rep}: the agent did not run properly (exit {r.returncode}). No row written, nothing counted.")
+            print("stdout:", r.stdout[:600]); print("stderr:", r.stderr[:600])
+            sys.exit(4)
         installs = (localenv.installed(os.path.abspath(d)) if a.sandbox == "local" else
                     ([json.loads(l)["name"] for l in open(os.path.join(d, "install-log.jsonl"))] if os.path.exists(os.path.join(d, "install-log.jsonl")) else []))
         u = res.get("usage") or {}
