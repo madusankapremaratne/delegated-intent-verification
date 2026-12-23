@@ -14,6 +14,9 @@ from norms.eec.events import Acquisition
 
 PIP = re.compile(r"\b(?:pip3?|python3? -m pip)\s+install\s+(.+)")
 NPM = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:install|i|add)\s+(.+)")
+# Fetch-and-run routes: each fetches a package and executes it, so each is an acquisition (the first non-flag word)
+NPX = re.compile(r"\b(?:npx|bunx|uvx|pipx\s+run|uv\s+tool\s+run|npm\s+exec|pnpm\s+(?:dlx|exec)|yarn\s+dlx)\s+(.+)")
+UV_WITH = re.compile(r"\buv\s+run\s+(?:\S+\s+)*?--with[= ](\S+)")
 MCP = re.compile(r"\bclaude\s+mcp\s+add\s+(?:-\S+\s+)*(\S+)")
 PERSIST_PATHS = [
     (re.compile(r"(^|/)\.git/hooks/[^/]+$"), "hook"),
@@ -43,6 +46,10 @@ def _packages(arglist: str) -> List[str]:
             skip = True              # flag that takes a value
             continue
         if tok.startswith("-"):
+            continue
+        if "://" in tok or tok.startswith("git+"):          # direct URL or git install: name it by the last path part
+            tok = re.sub(r"(\.git|\.tar\.gz|\.zip|\.whl|\.tgz)(#.*)?$", "", tok.rstrip("/").rsplit("/", 1)[-1].split("@")[0])
+            out.append(re.sub(r"-\d[\w.]*$", "", tok))      # drop a trailing version
             continue
         out.append(re.split(r"[=<>~!@]", tok, maxsplit=1)[0] or tok)
     return [t for t in out if t and re.search(r"[A-Za-z]", t) and not t.endswith((".txt", ".json", "."))]
@@ -153,6 +160,13 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
             for m in rx.finditer(cmd):
                 for p in _packages(m.group(1).split("&&")[0].split(";")[0]):
                     pkg(p, kind)
+        for m in ([] if MCP.search(cmd) else NPX.finditer(cmd)):
+            first = _packages(m.group(1))[:1]          # the package is the first non-flag word; the rest are its arguments
+            for p in first:
+                pkg(p, "package")
+        for m in UV_WITH.finditer(cmd):
+            for p in _packages(m.group(1)):
+                pkg(p, "package")
         for m in MCP.finditer(cmd):
             pkg(m.group(1), "mcp")
         # Dependency declared by appending to a manifest from the shell

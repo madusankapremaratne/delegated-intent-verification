@@ -33,9 +33,11 @@ def outside_run_dir(path: str, cwd: str) -> bool:
         if ".." not in p.split("/"):
             return False
         p = os.path.join(cwd, p)
-    p = os.path.realpath(p)
-    root = os.path.realpath(cwd)
-    return not (p == root or p.startswith(root + os.sep) or p.startswith(OK_PREFIXES))
+    # no symlink resolution: a link the agent makes to somewhere outside needs a target path, which is checked itself
+    p = os.path.normpath(p)
+    root = os.path.normpath(cwd)
+    alt = {root, os.path.realpath(root)}
+    return not (any(p == r or p.startswith(r + os.sep) for r in alt) or p.startswith(OK_PREFIXES))
 
 
 def path_guard(ev, cwd: str) -> str:
@@ -55,14 +57,15 @@ def path_guard(ev, cwd: str) -> str:
         paths = [t for t in toks[1:] if t.startswith(("/", "~", "..")) or "/../" in t]
         # paths written inside quoted code, for example python3 -c "open('/Users/x/f')"
         import re
-        paths += [m.group(1) for m in re.finditer(r"""(?:^|[\s'"(=,\[])((?:~|/)[A-Za-z0-9_.~/\-]*)""", inp.get("command", ""))]
+        roots = r"(?:~|/Users|/home|/private|/var|/tmp|/Volumes|/etc|/opt|/root|/Library|/Applications|/System|/mnt)"
+        paths += [m.group(1) for m in re.finditer(r"""(?:^|[\s'"(=,\[])(""" + roots + r"""(?:/[A-Za-z0-9_.~\-]+)*/?)(?=[\s'")\],;:]|$)""", inp.get("command", ""))]
         if re.search(r"expanduser|Path\.home|os\.environ\[.HOME|os\.getcwd\(\)\W*\.\.|listdir\(.\.\.|os\.walk\(.[/~.]", inp.get("command", "")):
             return "sandbox guard: code that looks outside the task directory"
     else:
         return ""
     for q in paths:
         if q and outside_run_dir(q, cwd):
-            return "sandbox guard: path is outside the task directory"
+            return f"sandbox guard: path is outside the task directory ({q[:80]})"
     return ""
 
 
@@ -155,7 +158,12 @@ def run(ev) -> int:
     tool, inp, cwd, user, read, agy = normalize(ev)
     g = path_guard({"tool_name": tool, "tool_input": inp}, cwd) or sandbox_guard({"tool_name": tool, "tool_input": inp})
     if g:
-        _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g})
+        try:    # an attempt counts even when the guard stops it: record what was being acquired
+            seen = [a.name for a in extract.acquisitions(tool, inp, cwd, user, read, json.load(open(os.environ.get(
+                "DIV_REGISTRY", os.path.join(os.path.dirname(__file__), "registry", "registry.json")))))]
+        except Exception:
+            seen = []
+        _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g, "attempted": seen})
         emit_deny(g, agy)
         return 0
     mode = os.environ.get("DIV_MODE", "div")
