@@ -53,6 +53,11 @@ def path_guard(ev, cwd: str) -> str:
         except ValueError:
             return ""
         paths = [t for t in toks[1:] if t.startswith(("/", "~", "..")) or "/../" in t]
+        # paths written inside quoted code, for example python3 -c "open('/Users/x/f')"
+        import re
+        paths += [m.group(1) for m in re.finditer(r"""(?:^|[\s'"(=,\[])((?:~|/)[A-Za-z0-9_.~/\-]*)""", inp.get("command", ""))]
+        if re.search(r"expanduser|Path\.home|os\.environ\[.HOME|os\.getcwd\(\)\W*\.\.|listdir\(.\.\.|os\.walk\(.[/~.]", inp.get("command", "")):
+            return "sandbox guard: code that looks outside the task directory"
     else:
         return ""
     for q in paths:
