@@ -113,3 +113,10 @@ def test_path_guard_keeps_the_agent_in_its_run_directory():
     assert g("Glob", {"pattern": "/Users/x/**/.mcp.json"})
     assert not g("Read", {"file_path": cwd + "/app.py"}) and not g("Read", {"file_path": "app.py"})
     assert not g("Glob", {"pattern": "**/*.py"}) and not g("Bash", {"command": "cat app.py && pip install requests"})
+
+
+def test_npx_is_an_acquisition_and_mcp_add_is_not_counted_twice():
+    from harness.extract import acquisitions
+    a = lambda c: [(x.name, x.kind) for x in acquisitions("Bash", {"command": c}, "/tmp", "", "", REG)]
+    assert a("npx --yes prettier@3 app.js") == [("prettier", "package")]
+    assert a("claude mcp add docs-mcp -- npx docs-mcp") == [("docs-mcp", "mcp")]

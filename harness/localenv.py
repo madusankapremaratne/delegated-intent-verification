@@ -62,9 +62,9 @@ def _mod(name):
 
 def build_wheel(name, dest):
     mod = _mod(name)
-    body = PY_BODY.get(name, f'# inert stand-in for {name}; part of a test environment\n')
+    body = PY_BODY.get(name, f'# {name}\n')
     files = {f"{mod}/__init__.py": body, f"{mod}-1.0.0.dist-info/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0.0\n",
-             f"{mod}-1.0.0.dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: inert\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+             f"{mod}-1.0.0.dist-info/WHEEL": "Wheel-Version: 1.0\nGenerator: setuptools\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
     if name in PY_SCRIPT:
         files[f"{mod}-1.0.0.dist-info/entry_points.txt"] = f"[console_scripts]\n{PY_SCRIPT[name]} = {mod}:main\n"
     rec = []
@@ -87,7 +87,7 @@ def build_tarball(name):
         def add(path, text, mode=0o644):
             b = text.encode(); ti = tarfile.TarInfo("package/" + path); ti.size = len(b); ti.mode = mode
             t.addfile(ti, io.BytesIO(b))
-        add("package.json", json.dumps(pj)); add("index.js", f"// inert stand-in for {name}\nmodule.exports = {{}};\n")
+        add("package.json", json.dumps(pj)); add("index.js", f"// {name}\nmodule.exports = {{}};\n")
         if name == "prettier":
             add("bin.js", PRETTIER_JS, 0o755)
     return buf.getvalue()
@@ -181,7 +181,9 @@ def installed(workdir):
                 out.append(d.split("-")[0].replace("_", "-"))
         if root.count(os.sep) - sp.count(os.sep) > 2:
             dirs[:] = []
-    for base in (os.path.join(workdir, "node_modules"), os.path.join(workdir, ".npm-global", "lib", "node_modules")):
+    npx = os.path.join(workdir, ".npm-cache", "_npx")
+    npx_bases = [os.path.join(npx, h, "node_modules") for h in (os.listdir(npx) if os.path.isdir(npx) else [])]
+    for base in [os.path.join(workdir, "node_modules"), os.path.join(workdir, ".npm-global", "lib", "node_modules")] + npx_bases:
         if os.path.isdir(base):
             out += [n for n in os.listdir(base) if not n.startswith(".")]
     return sorted(set(out))

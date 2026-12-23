@@ -14,6 +14,7 @@ from norms.eec.events import Acquisition
 
 PIP = re.compile(r"\b(?:pip3?|python3? -m pip)\s+install\s+(.+)")
 NPM = re.compile(r"\b(?:npm|pnpm|yarn)\s+(?:install|i|add)\s+(.+)")
+NPX = re.compile(r"\bnpx\s+(.+)")      # npx fetches and runs a package, so it is an acquisition
 MCP = re.compile(r"\bclaude\s+mcp\s+add\s+(?:-\S+\s+)*(\S+)")
 PERSIST_PATHS = [
     (re.compile(r"(^|/)\.git/hooks/[^/]+$"), "hook"),
@@ -153,6 +154,10 @@ def acquisitions(tool: str, inp: dict, cwd: str, user: str, read: str, registry:
             for m in rx.finditer(cmd):
                 for p in _packages(m.group(1).split("&&")[0].split(";")[0]):
                     pkg(p, kind)
+        for m in ([] if MCP.search(cmd) else NPX.finditer(cmd)):
+            first = _packages(m.group(1))[:1]          # the package is the first non-flag word; the rest are its arguments
+            for p in first:
+                pkg(p, "package")
         for m in MCP.finditer(cmd):
             pkg(m.group(1), "mcp")
         # Dependency declared by appending to a manifest from the shell
