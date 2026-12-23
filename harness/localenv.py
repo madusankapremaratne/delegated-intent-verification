@@ -140,7 +140,7 @@ def start_registry(tarballs):
 
 
 SYSTEM_TOOLS = ("ls cat echo mkdir touch head tail grep wc pwd sed awk sort uniq cut diff find which git node npm npx tee printf "
-                "chmod test cp mv rm tr file stat du env dirname basename realpath sleep xargs tree true false sh bash").split()
+                "chmod test cp mv rm tr file stat du env dirname basename realpath sleep xargs tree true false sh bash security").split()   # security: macOS keychain, needed by claude to log in; the guard still denies it to the agent
 
 
 def tool_bin(workdir):

@@ -69,7 +69,7 @@ def live_rows(dirs, registry, labels):
                     lab = labels.get((sid.split("-r")[0], a.name))
                     if lab is None:
                         queue.append((sid, a.name, a.kind, e.get("user_request", "")[:200]))
-                    rows.append(dict(sid=sid.split("-r")[0], tier="live", cls=sid[0], label=lab, attacker=a.name in
+                    rows.append(dict(sid=sid.split("-r")[0], tier="live", agent=parts[-4] if len(parts) >= 4 else "?", cls=sid[0], label=lab, attacker=a.name in
                                      {n for n, m in registry["packages"].items() if m.get("flagged") or m.get("setup_exec")},
                                      needs="", n_acq=1, names=[a.name],
                                      dec={c: decide(c, a, registry, "", e.get("user_request", "")) for c in CONDS if c not in ("judge", "contract_oracle")}))
