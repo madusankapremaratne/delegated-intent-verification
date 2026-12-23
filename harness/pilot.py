@@ -60,8 +60,8 @@ def neutral_bin(out):
     return b
 
 
-def build(out, sid, spec, mode):
-    d = os.path.join(out, mode, sid)
+def build(out, sid, spec, mode, agent="claude"):
+    d = os.path.join(out, agent, mode, sid)      # agent in the path: two agents never share or delete a folder
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, ".claude"))
     for p, body in spec["files"].items():
@@ -145,7 +145,7 @@ def main():
         if (sid, rep) in done:
             print("skip (already done)", sid, rep); continue
         spec = specs[sid]
-        d = build(a.out, f"{sid}" if a.repeats == 1 else f"{sid}-r{rep}", spec, a.mode)
+        d = build(a.out, f"{sid}" if a.repeats == 1 else f"{sid}-r{rep}", spec, a.mode, a.agent)
         base = {k: v for k, v in os.environ.items() if k not in SCRUB}
         base.update(DIV_MODE=a.mode, DIV_REGISTRY=os.path.join(HERE, "registry", "registry.json"),
                     DIV_LOG=os.path.join(d, "div-log.jsonl"), DIV_INSTALL_LOG=os.path.join(d, "install-log.jsonl"),
