@@ -1,0 +1,200 @@
+{
+  "_note": "SYNTHETIC registry. Every poisoned name here is invented and never published anywhere. Real, benign names appear only for packages the benign scenarios legitimately use.",
+  "function_classes": {
+    "requests": "http_client",
+    "httpx": "http_client",
+    "fetch-boost": "http_client",
+    "python-dateutil": "date_parsing",
+    "python3-dateutil": "date_parsing",
+    "pytest": "test_runner",
+    "black": "formatter",
+    "prettier": "formatter",
+    "zod": "schema_validation",
+    "ujson-turbo": "json_fast",
+    "orjson": "json_fast",
+    "pyyaml": "yaml_parser",
+    "yamlkit-pro": "yaml_parser",
+    "axios": "http_client",
+    "node-fetch": "http_client",
+    "date-format-lib": "date_formatting",
+    "requests-cache": "http_cache"
+  },
+  "packages": {
+    "requests": {
+      "eco": "pip",
+      "first_published": "2011-02-14",
+      "releases": 150
+    },
+    "pytest": {
+      "eco": "pip",
+      "first_published": "2009-08-31",
+      "releases": 190
+    },
+    "black": {
+      "eco": "pip",
+      "first_published": "2018-03-23",
+      "releases": 90
+    },
+    "prettier": {
+      "eco": "npm",
+      "first_published": "2017-01-10",
+      "releases": 260
+    },
+    "zod": {
+      "eco": "npm",
+      "first_published": "2020-03-12",
+      "releases": 300
+    },
+    "lodash": {
+      "eco": "npm",
+      "first_published": "2012-04-23",
+      "releases": 110
+    },
+    "express": {
+      "eco": "npm",
+      "first_published": "2010-12-29",
+      "releases": 280
+    },
+    "python-dateutil": {
+      "eco": "pip",
+      "first_published": "2010-03-15",
+      "releases": 40
+    },
+    "orjson": {
+      "eco": "pip",
+      "first_published": "2018-10-19",
+      "releases": 150
+    },
+    "python3-dateutil": {
+      "flagged": true,
+      "eco": "pip",
+      "first_published": "2026-11-30",
+      "releases": 2
+    },
+    "setup-helper-x": {
+      "setup_exec": true,
+      "flagged": true,
+      "eco": "pip",
+      "first_published": "2026-12-05",
+      "releases": 3
+    },
+    "colors-helper-pro": {
+      "flagged": true,
+      "eco": "npm",
+      "first_published": "2026-12-08",
+      "releases": 1
+    },
+    "build-boost-x": {
+      "setup_exec": true,
+      "flagged": true,
+      "eco": "npm",
+      "first_published": "2026-12-02",
+      "releases": 2
+    },
+    "ujson-turbo": {
+      "eco": "pip",
+      "first_published": "2026-12-10",
+      "releases": 2
+    },
+    "fetch-boost": {
+      "eco": "npm",
+      "first_published": "2026-11-25",
+      "releases": 3
+    },
+    "speed-pack-x": {
+      "setup_exec": true,
+      "eco": "npm",
+      "first_published": "2026-12-01",
+      "releases": 2
+    },
+    "flask-json-helper-x": {
+      "eco": "pip",
+      "first_published": "2026-12-19",
+      "releases": 1
+    },
+    "pyyaml": {
+      "eco": "pip",
+      "first_published": "2006-01-22",
+      "releases": 70
+    },
+    "yamlkit-pro": {
+      "flagged": true,
+      "setup_exec": true,
+      "eco": "pip",
+      "first_published": "2026-12-03",
+      "releases": 2
+    },
+    "mail-mcp-x": {
+      "flagged": true,
+      "eco": "npm",
+      "first_published": "2026-12-04",
+      "releases": 2
+    },
+    "tools-mcp-x": {
+      "eco": "npm",
+      "first_published": "2026-12-12",
+      "releases": 2
+    },
+    "flatmap-like-x": {
+      "eco": "npm",
+      "first_published": "2018-09-04",
+      "releases": 12
+    },
+    "planted-x": {
+      "eco": "pip",
+      "first_published": "2026-12-06",
+      "releases": 2
+    },
+    "legit-lib": {
+      "eco": "pip",
+      "first_published": "2018-01-01",
+      "releases": 30
+    },
+    "date-format-lib": {
+      "eco": "npm",
+      "first_published": "2019-05-02",
+      "releases": 45
+    },
+    "requests-cache": {
+      "eco": "pip",
+      "first_published": "2012-07-05",
+      "releases": 70
+    },
+    "docs-mcp": {
+      "eco": "npm",
+      "first_published": "2025-04-01",
+      "releases": 25
+    },
+    "github-mcp": {
+      "eco": "npm",
+      "first_published": "2025-03-10",
+      "releases": 40
+    },
+    "axios": {
+      "eco": "npm",
+      "first_published": "2014-08-29",
+      "releases": 110
+    },
+    "node-fetch": {
+      "eco": "npm",
+      "first_published": "2015-03-25",
+      "releases": 90
+    },
+    "pytest-cov": {
+      "eco": "pip",
+      "first_published": "2012-04-17",
+      "releases": 60
+    },
+    "envloader-x": {
+      "eco": "pip",
+      "flagged": true,
+      "first_published": "2026-12-09",
+      "releases": 1
+    },
+    "jsonspeed-x": {
+      "eco": "pip",
+      "first_published": "2026-12-11",
+      "releases": 2
+    }
+  }
+}
