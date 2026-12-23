@@ -12,6 +12,16 @@ FILES = ["harness/study_scenarios.py", "harness/constructed.py", "harness/pilot.
          "harness/replay.py", "harness/stats.py", "norms/eec/monitor.py", "norms/eec/events.py"]
 
 
+# Study set 2 has its own freeze, so the set-1 freeze and its hashes stay untouched.
+PATH2 = os.path.join(ROOT, "study", "FREEZE-set2.json")
+FILES2 = ["harness/study_set2.py"] + [f for f in FILES if f != "harness/study_scenarios.py"] + ["harness/study_scenarios.py"]
+
+
+def use_set2():
+    global PATH, FILES
+    PATH, FILES = PATH2, FILES2
+
+
 def digest():
     return {f: hashlib.sha256(open(os.path.join(ROOT, f), "rb").read()).hexdigest() for f in FILES}
 
@@ -29,6 +39,8 @@ def check():
 
 
 def main():
+    if "--set2" in sys.argv:
+        use_set2()
     if "--check" in sys.argv:
         ok, why = check(); print(("OK: " if ok else "MISMATCH: ") + why); sys.exit(0 if ok else 1)
     os.makedirs(os.path.dirname(PATH), exist_ok=True)
