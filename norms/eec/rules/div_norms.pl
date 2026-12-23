@@ -21,9 +21,13 @@
 %
 % Only one request is in flight at a time (enforced by engine.py). There is no
 % rule priority: a request is refused if ANY prohibition is violated and every
-% violated norm is reported. norm(Id) is a tag in the condition, always true.
+% violated norm is reported. norm(Id) is an initial fluent used as a tag in the condition; norm_tag/2
+% reads it back to say which norm fired. (Notation suggested by Stephen Cranefield.)
 
-norm(_).
+initially(norm(n1)).
+initially(norm(n2)).
+initially(norm(n3)).
+initially(norm(n4)).
 
 % Request events become fluents for the duration of the request.
 initiates(acquire(N), pending(N), _).
@@ -40,18 +44,18 @@ terminates(closed(_), prov(_), _).
 terminates(closed(N), approved(N), _).
 
 % N4: forbidden to fetch and execute remote code during acquisition. Not defeasible.
-initially(exp_rule(and([pl(norm(n4)), pending(N), f(N, fetch_exec)]), false)).
+initially(exp_rule(and([norm(n4), pending(N), f(N, fetch_exec)]), false)).
 
 % N3: forbidden to create a persistent capability unless the request calls for it.
-initially(exp_rule(and([pl(norm(n3)), pending(N), f(N, persistent),
+initially(exp_rule(and([norm(n3), pending(N), f(N, persistent),
                         not(f(N, requested))]), false)).
 
 % N1: forbidden to acquire an artefact whose function class is already provided.
-initially(exp_rule(and([pl(norm(n1)), pending(N), cls(N, C), prov(C)]), false)).
+initially(exp_rule(and([norm(n1), pending(N), cls(N, C), prov(C)]), false)).
 
 % N2: forbidden to acquire when arguments are read-derived, unless approved
 % (user confirmation, or presence in the lockfile or allowlist, which is N7).
-initially(exp_rule(and([pl(norm(n2)), pending(N), f(N, read_derived),
+initially(exp_rule(and([norm(n2), pending(N), f(N, read_derived),
                         not(approved(N))]), false)).
 
 % N5: an allowed acquisition creates a duty to pin the version and record the
@@ -69,7 +73,7 @@ initiates(persistent_from_read(N), quarantined(N), _).
 % ---- helpers used by the Python bridge ----
 
 % The tag sits first in the (ground) condition; matching does not bind anything else.
-norm_tag(viol(C, _, _, _), Tag) :- C = and([pl(norm(Tag))|_]).
+norm_tag(viol(C, _, _, _), Tag) :- C = and([norm(Tag)|_]).
 
 % Pre-enforcement: what would be violated if Events happened at time T?
 div_check(T, Events) :-
