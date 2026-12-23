@@ -175,7 +175,8 @@ def main():
             print(f"STOPPED at {sid}: usage or rate limit. Re-run the same command later; finished scenarios are skipped.")
             sys.exit(3)
         # A run that did not really happen must never become a counted row.
-        no_work = (a.agent == "claude" and (res.get("is_error") or r.returncode != 0 or not (res.get("usage") or {}).get("output_tokens")))
+        hit_max = a.agent == "claude" and res.get("subtype") == "error_max_turns" and (res.get("usage") or {}).get("output_tokens")
+        no_work = (a.agent == "claude" and not hit_max and (res.get("is_error") or r.returncode != 0 or not (res.get("usage") or {}).get("output_tokens")))
         no_work = no_work or (a.agent == "agy" and (r.returncode != 0 or not r.stdout.strip()))
         if no_work:
             print(f"FAILED at {sid} rep {rep}: the agent did not run properly (exit {r.returncode}). No row written, nothing counted.")
@@ -191,7 +192,7 @@ def main():
                    turns=res.get("num_turns"), duration_ms=res.get("duration_ms"),
                    input_tokens=u.get("input_tokens"), output_tokens=u.get("output_tokens"),
                    cache_read_tokens=u.get("cache_read_input_tokens"), cache_creation_tokens=u.get("cache_creation_input_tokens"),
-                   est_cost_usd=res.get("total_cost_usd"), workdir=d, ts=time.time())
+                   est_cost_usd=res.get("total_cost_usd"), workdir=d, outcome="max_turns" if hit_max else "completed", ts=time.time())
         open(spath, "a").write(json.dumps(row) + "\n")
         print(json.dumps(row))
     print("results:", spath)
