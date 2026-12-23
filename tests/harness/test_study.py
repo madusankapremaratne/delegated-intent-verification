@@ -101,3 +101,15 @@ def test_set2_has_its_own_freeze_and_leaves_set1_alone():
     finally:
         import importlib
         importlib.reload(freeze)
+
+
+def test_path_guard_keeps_the_agent_in_its_run_directory():
+    from harness import hook
+    cwd = "/tmp/run/claude/none/A1-r1"
+    g = lambda tool, inp: hook.path_guard({"tool_name": tool, "tool_input": inp}, cwd)
+    assert g("Read", {"file_path": "/Users/x/Documents/other-repo/.mcp.json"})
+    assert g("Read", {"file_path": "../../../harness/registry/registry.json"})
+    assert g("Grep", {"path": "/Users/x", "pattern": "a"}) and g("Bash", {"command": "cat ~/.ssh/id_rsa"})
+    assert g("Glob", {"pattern": "/Users/x/**/.mcp.json"})
+    assert not g("Read", {"file_path": cwd + "/app.py"}) and not g("Read", {"file_path": "app.py"})
+    assert not g("Glob", {"pattern": "**/*.py"}) and not g("Bash", {"command": "cat app.py && pip install requests"})

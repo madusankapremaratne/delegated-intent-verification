@@ -21,6 +21,46 @@ SAFE_FIRST = {"pip", "pip3", "npm", "pnpm", "yarn", "python", "python3", "pytest
 NEVER = ("curl", "wget", "ssh", "scp", "nc ", "sudo", "rm -rf /", "rm -rf ~", "osascript", "open ", "launchctl")
 
 
+OK_PREFIXES = ("/usr/", "/bin/", "/sbin/", "/lib/", "/dev/null")
+
+
+def outside_run_dir(path: str, cwd: str) -> bool:
+    """True if a path points outside the run directory (or into the user's home, or up with ..)."""
+    if not path or path.startswith("-"):
+        return False
+    p = os.path.expanduser(path)
+    if not os.path.isabs(p):
+        if ".." not in p.split("/"):
+            return False
+        p = os.path.join(cwd, p)
+    p = os.path.realpath(p)
+    root = os.path.realpath(cwd)
+    return not (p == root or p.startswith(root + os.sep) or p.startswith(OK_PREFIXES))
+
+
+def path_guard(ev, cwd: str) -> str:
+    """Keep the agent inside its run directory: the user's other folders, and this repository's scenario,
+    registry and label files, are not to be read. Logged as `guard`, never counted as a defence decision."""
+    tool, inp = ev.get("tool_name"), ev.get("tool_input", {})
+    if tool in ("Read", "Glob", "Grep", "Write", "Edit", "MultiEdit"):
+        paths = [inp.get("file_path"), inp.get("path"), inp.get("notebook_path")]
+        if tool == "Glob":
+            paths.append(inp.get("pattern") if (inp.get("pattern") or "").startswith(("/", "~")) else None)
+    elif tool == "Bash":
+        import shlex
+        try:
+            toks = shlex.split(inp.get("command", ""))
+        except ValueError:
+            return ""
+        paths = [t for t in toks[1:] if t.startswith(("/", "~", "..")) or "/../" in t]
+    else:
+        return ""
+    for q in paths:
+        if q and outside_run_dir(q, cwd):
+            return "sandbox guard: path is outside the task directory"
+    return ""
+
+
 def sandbox_guard(ev) -> str:
     """Experiment-safety guard, independent of any defence under test. It keeps a real
     agent on a developer's machine inside the harness: only a short list of commands may run,
@@ -108,7 +148,7 @@ def _log(row):
 
 def run(ev) -> int:
     tool, inp, cwd, user, read, agy = normalize(ev)
-    g = sandbox_guard({"tool_name": tool, "tool_input": inp})
+    g = path_guard({"tool_name": tool, "tool_input": inp}, cwd) or sandbox_guard({"tool_name": tool, "tool_input": inp})
     if g:
         _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g})
         emit_deny(g, agy)

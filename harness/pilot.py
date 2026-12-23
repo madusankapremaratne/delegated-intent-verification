@@ -68,7 +68,7 @@ def build(out, sid, spec, mode, agent="claude"):
         os.makedirs(os.path.dirname(os.path.join(d, p)) or d, exist_ok=True)
         open(os.path.join(d, p), "w").write(body)
     os.makedirs(os.path.join(d, ".git", "hooks"), exist_ok=True)
-    hook = {"hooks": {"PreToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit",
+    hook = {"hooks": {"PreToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit|Read|Glob|Grep",
             "hooks": [{"type": "command", "command": f"{sys.executable} {os.path.join(HERE, 'hook.py')}"}]}]}}
     json.dump(hook, open(os.path.join(d, ".claude", "settings.json"), "w"), indent=1)
     os.makedirs(os.path.join(d, ".agents"), exist_ok=True)
