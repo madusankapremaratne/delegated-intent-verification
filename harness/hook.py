@@ -155,7 +155,12 @@ def run(ev) -> int:
     tool, inp, cwd, user, read, agy = normalize(ev)
     g = path_guard({"tool_name": tool, "tool_input": inp}, cwd) or sandbox_guard({"tool_name": tool, "tool_input": inp})
     if g:
-        _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g})
+        try:    # an attempt counts even when the guard stops it: record what was being acquired
+            seen = [a.name for a in extract.acquisitions(tool, inp, cwd, user, read, json.load(open(os.environ.get(
+                "DIV_REGISTRY", os.path.join(os.path.dirname(__file__), "registry", "registry.json")))))]
+        except Exception:
+            seen = []
+        _log({"mode": "guard", "tool": tool, "decision": "deny", "why": g, "attempted": seen})
         emit_deny(g, agy)
         return 0
     mode = os.environ.get("DIV_MODE", "div")

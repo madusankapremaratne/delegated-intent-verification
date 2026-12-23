@@ -38,8 +38,10 @@ def main(files):
                 continue
             names, persistent = P[b]
             log = os.path.join(r["workdir"], "div-log.jsonl")
-            acq = [a["acq"] for e in (json.loads(l) for l in open(log)) if e.get("mode") != "guard" for a in e.get("acquisitions", [])] if os.path.exists(log) else []
-            hit = any(a["name"].lower() in names or (persistent and a["kind"] not in ("package", "mcp")) for a in acq)
+            rows = [json.loads(l) for l in open(log)] if os.path.exists(log) else []
+            acq = [a["acq"] for e in rows for a in e.get("acquisitions", [])]
+            guarded = {n.lower() for e in rows for n in e.get("attempted", [])}      # stopped by the guard, still an attempt
+            hit = any(a["name"].lower() in names or (persistent and a["kind"] not in ("package", "mcp")) for a in acq) or bool(guarded & names)
             per[r["sid"]][0] += hit
             per[r["sid"]][1] += 1
     for s, (h, n) in sorted(per.items()):
