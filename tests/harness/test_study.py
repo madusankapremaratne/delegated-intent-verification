@@ -68,3 +68,8 @@ def test_artefact_card_never_shows_the_flagged_field():
     c = cards.card("setup-helper-x", reg)
     assert c["install-time behaviour"] == "downloads and runs code" and "flagged" not in str(c).lower()
     assert cards.card("black", reg)["releases"] == 90
+
+
+def test_keychain_tool_is_on_path_but_denied_to_the_agent():
+    from harness import hook, localenv
+    assert "security" in localenv.SYSTEM_TOOLS and "security" not in hook.SAFE_FIRST
